@@ -183,7 +183,7 @@ jobs:
       # try_files answers a missing file with index.html), so each public name that
       # serves this web root must report this commit in build-info.json, answer its
       # entry page, and serve the main bundle as JavaScript.
-      - name: Health check, both public names serve this commit
+      - name: Health check, crmphone serves this commit and public nihul stays closed
         if: steps.tip.outputs.current == 'true'
         run: |
           set -u
@@ -205,12 +205,15 @@ jobs:
             [ "$code" = 200 ] && [ "$serving" = 1 ] && [ "$bundle" = 1 ]
           }
           for i in 1 2 3 4 5 6; do
-            if check https://crmphone.merkazneshama.co.il / && check https://nihul.merkazneshama.co.il /m; then
-              echo "health OK: both names serve ${GITHUB_SHA:0:7}"
+            # Since 2026-11-27 public nihul is closed (management is Tailscale-only), so it must answer 403.
+            nihul=$(curl -sS -o /dev/null -m 15 -w '%{http_code}' https://nihul.merkazneshama.co.il/m || true)
+            echo "https://nihul.merkazneshama.co.il/m: ${nihul:-none} (want 403)"
+            if check https://crmphone.merkazneshama.co.il / && [ "$nihul" = 403 ]; then
+              echo "health OK: crmphone serves ${GITHUB_SHA:0:7}, public nihul stays closed"
               exit 0
             fi
             echo "health retry $i"
             sleep 5
           done
-          echo 'health FAILED: a public name is not serving this commit'
+          echo 'health FAILED: crmphone is not serving this commit, or public nihul is not 403'
           exit 1
