@@ -459,6 +459,16 @@ describe("System map: the drawn atlas (S7b)", () => {
     expect(dom?.textContent).toContain("אנשי קשר");
     expect(screen.getByRole("navigation", { name: "איפה אני במפה" }).querySelector('a[href="/m/system/map"]')).toBeTruthy();
   });
+  it("only the נקודה שלי domain links to its automatic test report", async () => {
+    api.map = data();
+    const r = at("/m/system/map?z=learn&d=nekuda");
+    await screen.findByTestId("atlas");
+    expect(screen.getByRole("link", { name: "דוח הבדיקות האוטומטיות של האתר" }).getAttribute("href")).toBe("/allure/");
+    r.unmount();
+    at("/m/system/map?z=reach&d=crm");
+    await screen.findByTestId("atlas");
+    expect(screen.queryByRole("link", { name: "דוח הבדיקות האוטומטיות של האתר" })).toBeNull();
+  });
   it("routes number the steps of one chain and grey the areas it does not pass; whose counts per person", async () => {
     api.map = data();
     const r = at("/m/system/map?ly=routes&o=donation");

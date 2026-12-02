@@ -220,6 +220,8 @@ function Overview({ m, G, zl, p }: { m: Model; G: Record<string, Group>; zl: Ret
       <p className="sy-ovl">{g ? "תחום" : zz ? "אזור במפה" : "המערכת כולה"}</p>
       <h2 className="sy-ovt">{g ? g.name_he : zz ? zz.t : "מרכז נשמה"}</h2>
       {zz && !g && <p className="sy-s">{zz.s}</p>}
+      {/* Report is served by Caddy at /allure/ on the same tailnet host, outside the SPA router. */}
+      {g?.id === "nekuda" && <p className="sy-s sy-detlink"><a href="/allure/">דוח הבדיקות האוטומטיות של האתר</a></p>}
       <dl className="sy-ovn">
         <div><dt>רכיבים</dt><dd><bdi>{ns.length}</bdi></dd></div>
         {!g && <div><dt>תחומים</dt><dd><bdi>{zz ? zz.gs.filter((x) => G[x]).length : m.groups.length}</bdi></dd></div>}
