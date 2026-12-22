@@ -319,3 +319,22 @@ body.sy-fs-on { overflow: hidden; }
 @media (max-width: 55.99rem) { .sy-asearch { display: none; } }
 .sy-flintro { margin: 0 0 8px; }
 .sy-atlas-in { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; }
+
+/* Storage tab: what every disk is made of (sketch 1, 22.12) */
+.sy-du-grid { display: grid; gap: 18px 24px; margin-block-start: 14px; }
+.sy-du-grid .sy-sec { margin-block: 0 8px; }
+@media (min-width: 56rem) { .sy-du-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
+.sy-du { padding: 12px 16px; }
+.sy-du p { margin: 0; }
+.sy-du-free b { font-size: 26px; font-weight: 700; line-height: 1.15; }
+.sy-du .sy-du-care, .sy-n.sy-du-care { color: var(--sy-care-t); font-weight: 600; }
+.sy-du-list, .sy-du-sub { list-style: none; margin: 0; padding: 0; }
+.sy-du .sy-du-list { margin-block-start: 8px; }
+.sy-du .sy-du-sub { margin-inline-start: 6px; padding-inline-start: 14px; border-inline-start: 2px solid var(--line-card); }
+.sy-du-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-content: center; inline-size: 100%; min-block-size: 48px; padding: 8px 0; border: 0; border-block-start: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: start; }
+button.sy-du-row { cursor: pointer; }
+.sy-du-row .sy-t { overflow-wrap: anywhere; }
+.sy-du-chev { display: inline-block; margin-inline-start: 6px; color: var(--ink-soft); }
+[aria-expanded="true"] > .sy-t > .sy-du-chev { transform: rotate(180deg); }
+.sy-du-bar { grid-column: 1 / -1; block-size: 8px; border-radius: 4px; background: var(--blue-08); overflow: hidden; }
+.sy-du-bar i { display: block; block-size: 100%; background: #3f7d9e; }

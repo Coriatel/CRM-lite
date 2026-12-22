@@ -35,6 +35,10 @@ LABELS = {
     "/mnt/storage/archive-root": "ארכיון שיחות",
     "tank/data/services": "שירותים ואתרים", "tank/data/services/nekuda": "נקודה: קבצים", "tank/docker": "Docker",
     "tank/data/db": "מסדי נתונים", "tank/data/models": "מודלים", "tank/backups": "גיבויי מסדי נתונים",
+    "/data/devuser-codex": "היסטוריית Codex שהועברה", "/data/backups": "גיבויים קודמים", "tank/data/working": "קבצי עבודה",
+    "/etc": "הגדרות המערכת", "/srv": "קבצי שירותים", "/root": "תיקיית מנהל המערכת",
+    "/mnt/storage/data-archive-20261217": "ארכיון מ־17.12", "/mnt/storage/restore-test-20261222": "עותקים מבדיקת שחזור",
+    "/mnt/storage/pre-repair-unique-subset-20261217": "קבצים שנשמרו לפני תיקון הכונן",
     "tank/data/devuser-backup": "עותק תיקיות העבודה", "tank/incus": "מכונות בדיקה (CI)", "tank/data/stt": "תמלול",
 }
 

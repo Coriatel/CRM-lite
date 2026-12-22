@@ -1,0 +1,102 @@
+import { useState } from "react";
+import { useLoad } from "../useLoad";
+import { MgLoading, MgNotice } from "../MgState";
+import { SystemHead } from "./SystemHead";
+import { Bidi } from "./MgmtSystemPage";
+import { qCount } from "./questions";
+import { when } from "./model";
+import { getSystem, type SystemMap } from "./systemApi";
+import "./system.css";
+
+export interface StoragePart { id: string; label: string; bytes: number; children?: StoragePart[]; d1?: number | null; d7?: number | null }
+export interface StorageDisk {
+  id: string; name: string; what: string; total: number; free: number; pct: number;
+  level: "ok" | "warn" | "bad" | "crit"; shared: number; parts: StoragePart[]; d1: number | null; days_left: number | null;
+}
+export interface StorageMap { at: string; walked_at: string | null; disks: StorageDisk[]; errors: string[] }
+
+const GB = 2 ** 30;
+const TOP = 7;
+const STALE_MIN = 60;
+const SOON_DAYS = 60;
+const Gb = ({ b }: { b: number }) => <span className="sy-nw">{b > 0 && b < GB && "פחות מ־"}<bdi>{Math.max(b > 0 ? 1 : 0, Math.round(b / GB))} GB</bdi></span>;
+
+/** The biggest parts as they are, the small ones together in one row that opens. */
+export function foldSmall(parts: StoragePart[]): StoragePart[] {
+  if (parts.length <= TOP + 1) return parts;
+  const small = parts.slice(TOP);
+  return [...parts.slice(0, TOP), { id: "small", label: `עוד ${small.length} קטנים יותר`, bytes: small.reduce((s, p) => s + p.bytes, 0), children: small }];
+}
+
+/** What a part holds besides the children that were listed by name. */
+function withRest(p: StoragePart): StoragePart[] {
+  const kids = p.children ?? [];
+  const rest = p.bytes - kids.reduce((s, c) => s + c.bytes, 0);
+  return kids.length && rest >= GB ? [...kids, { id: `${p.id}:rest`, label: "כל השאר", bytes: rest }] : kids;
+}
+
+function Row({ p, max }: { p: StoragePart; max: number }) {
+  const [open, setOpen] = useState(false);
+  const kids = p.id === "small" ? withRest(p) : foldSmall(withRest(p));
+  const body = (
+    <>
+      <span className="sy-t"><Bidi t={p.label} />{kids.length > 0 && <span className="sy-du-chev" aria-hidden="true">⌄</span>}</span>
+      <span className="sy-du-n"><Gb b={p.bytes} /></span>
+      <span className="sy-du-bar" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (100 * p.bytes) / max)}%` }} /></span>
+      {p.d1 != null && Math.abs(p.d1) >= GB && (
+        <span className="sy-s sy-wide">{p.d1 > 0 ? "גדל" : "קטן"} ב־<Gb b={Math.abs(p.d1)} /> ביממה</span>
+      )}
+    </>
+  );
+  return (
+    <li>
+      {kids.length ? (
+        <button type="button" className="sy-du-row" aria-expanded={open} onClick={() => setOpen(!open)}>{body}</button>
+      ) : (
+        <div className="sy-du-row">{body}</div>
+      )}
+      {open && <ul className="sy-du-sub">{kids.map((c) => <Row key={c.id} p={c} max={max} />)}</ul>}
+    </li>
+  );
+}
+
+function Disk({ d }: { d: StorageDisk }) {
+  const max = Math.max(1, ...d.parts.map((p) => p.bytes));
+  return (
+    <section aria-labelledby={`du-${d.id}`}>
+      <h2 className="sy-sec" id={`du-${d.id}`}>
+        {d.name} <span className={d.level === "ok" ? "sy-n sy-end" : "sy-n sy-end sy-du-care"}><bdi>{d.pct}%</bdi> מלא{d.level !== "ok" && ", צריך לפנות מקום"}</span>
+      </h2>
+      <div className="mg-panel sy-du">
+        <p className="sy-du-free"><b><Gb b={d.free} /></b> פנויים <span className="sy-s">מתוך <Gb b={d.total} /></span></p>
+        <p className="sy-s">{d.what}</p>
+        {d.days_left != null && d.days_left <= SOON_DAYS && <p className="sy-s sy-du-care">בקצב של הימים האחרונים יתמלא בעוד <bdi>{Math.max(1, Math.round(d.days_left))}</bdi> ימים בערך.</p>}
+        <ul className="sy-du-list" aria-label={`ממה מורכב ${d.name}`}>{foldSmall(d.parts).map((p) => <Row key={p.id} p={p} max={max} />)}</ul>
+        {d.shared >= GB && <p className="sy-s sy-after">סכום השורות גדול ב־<Gb b={d.shared} /> ממה שתפוס בפועל, כי קבצים זהים נשמרים בדיסק פעם אחת.</p>}
+      </div>
+    </section>
+  );
+}
+
+export function MgmtSystemStorage() {
+  const st = useLoad<StorageMap>(() => getSystem<StorageMap>("storage"), []);
+  const map = useLoad<SystemMap>(() => getSystem("map"), []);
+  const s = st.data;
+  const old = s ? Date.now() - +new Date(s.at) > STALE_MIN * 6e4 : false;
+  return (
+    <>
+      <SystemHead gen={undefined} nq={qCount(map.data)} />
+      {!st.loaded && st.error == null && <MgLoading />}
+      {st.error != null && <section className="mg-panel"><MgNotice error={st.error} onRetry={st.reload} /></section>}
+      {s && (
+        <>
+          <p className={old ? "mg-sub mg-stale" : "mg-sub"} role="status">
+            {old ? "המדידה לא התעדכנה מאז " : "נמדד "}<Bidi t={when(s.at, null)} />{s.walked_at && <> · תיקיות: <Bidi t={when(s.walked_at, null)} /></>}
+          </p>
+          {s.errors.length > 0 && <p className="sy-note">חלק מהמדידה האחרונה לא הצליח, ולכן ייתכן שחסרות שורות.</p>}
+          <div className="sy-du-grid">{s.disks.map((d) => <Disk key={d.id} d={d} />)}</div>
+        </>
+      )}
+    </>
+  );
+}

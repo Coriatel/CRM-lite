@@ -142,6 +142,9 @@ const MgmtSystemDecide = lazy(() =>
 const MgmtSystemAtlas = lazy(() =>
   import("./mgmt/system/MgmtSystemAtlas").then((m) => ({ default: m.MgmtSystemAtlas })),
 );
+const MgmtSystemStorage = lazy(() =>
+  import("./mgmt/system/MgmtSystemStorage").then((m) => ({ default: m.MgmtSystemStorage })),
+);
 const MgmtContactsPage = lazy(() =>
   import("./mgmt/MgmtContactsPage").then((m) => ({
     default: m.MgmtContactsPage,
@@ -311,6 +314,7 @@ function AppContent() {
           <Route path="system/item/*" element={<MgmtSystemItem />} />
           <Route path="system/decide" element={<MgmtSystemDecide />} />
           <Route path="system/atlas" element={<MgmtSystemAtlas />} />
+          <Route path="system/storage" element={<MgmtSystemStorage />} />
         </Route>
         <Route
           path="call/:contactId"
