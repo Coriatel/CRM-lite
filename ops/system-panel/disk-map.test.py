@@ -1,0 +1,50 @@
+"""python3 -I ops/system-panel/disk-map.test.py  (no root, no real disks, temp dir only)"""
+import importlib.machinery, importlib.util, json, os, tempfile, unittest
+here = os.path.dirname(os.path.abspath(__file__))
+os.environ["DISK_MAP_OUT"] = tempfile.mkdtemp()
+import sys; sys.dont_write_bytecode = True
+ld = importlib.machinery.SourceFileLoader("dm", os.path.join(here, "disk-map"))
+dm = importlib.util.module_from_spec(importlib.util.spec_from_loader("dm", ld)); ld.exec_module(dm)
+G = dm.GB
+
+class T(unittest.TestCase):
+    def test_tree_nests_and_drops_small(self):
+        t = dm.tree({"/": 9*G, "/a": 5*G, "/a/b": 4*G, "/a/c": 1, "/ab": 3*G}, "/", 2)
+        self.assertEqual([n["id"] for n in t], ["/a", "/ab"])
+        self.assertEqual([c["id"] for c in t[0]["children"]], ["/a/b"])
+    def test_personal_external_names_never_leave(self):
+        out = dm.mask_external([{"id": "/mnt/storage/private name", "label": "private name", "bytes": 5*G, "children": [{"id": "x secret", "bytes": G}]},
+                                {"id": "/mnt/storage/backups", "label": "b", "bytes": 9*G, "children": [{"id": "/mnt/storage/backups/secret", "label": "secret", "bytes": G}]}])
+        self.assertNotIn("private", json.dumps(out)); self.assertNotIn("secret", json.dumps(out))
+        self.assertEqual(sum(n["bytes"] for n in out), 14*G)
+    def test_parts_add_up_to_used(self):
+        parts, shared = dm.close_gap([{"id": "a", "bytes": 4*G}], 10*G)
+        self.assertEqual((sum(n["bytes"] for n in parts), shared), (10*G, 0))
+        self.assertEqual(dm.close_gap([{"id": "a", "bytes": 12*G}], 10*G)[1], 2*G)
+    def test_levels(self):
+        self.assertEqual([dm.level(p) for p in (74, 75, 90, 95)], ["ok", "warn", "bad", "crit"])
+    def test_forecast_needs_history_then_measures(self):
+        now, pts = 10_000_000, []
+        for i in range(10):
+            pts.append((now - (9 - i) * 43200, {"free": {"d": (100 - i) * G}}))
+        self.assertIsNone(dm.forecast(pts[-3:], "d", 91*G, now))
+        self.assertEqual(dm.forecast(pts, "d", 91*G, now), 46)   # 2G a day, 91G left
+    def test_stray_and_broken_history_files_do_not_stop_a_scan(self):
+        d = os.path.join(dm.OUT, "history"); os.makedirs(d, exist_ok=True)
+        for name, body in (("notes.json", "{}"), ("100.json", "broken"), ("200.json", '{"walked": true, "free": {}}'), ("300.json", '{"walked": false, "free": {}}')):
+            with open(os.path.join(d, name), "w") as f: f.write(body)
+        pts = dm.points(dm.history())
+        self.assertEqual([t for t, _ in pts], [200, 300])
+        self.assertTrue(dm.at_or_before(pts, 999, True)["walked"])
+        self.assertFalse(dm.at_or_before(pts, 999)["walked"])
+    def test_write_never_follows_a_planted_link(self):
+        victim = os.path.join(dm.OUT, "victim"); open(victim, "w").write("keep")
+        path = os.path.join(dm.OUT, "x.json"); os.symlink(victim, path + ".tmp")
+        dm.write(path, {"a": 1})
+        self.assertEqual((open(victim).read(), json.load(open(path))), ("keep", {"a": 1}))
+    def test_expired_thins_old_points(self):
+        now = 100 * 86400; d = 10800
+        f = [f"{t}.json" for t in (d, 50*86400, 50*86400 + 900, 50*86400 + d, now - 60)]
+        self.assertEqual(dm.expired(f, now), [f[0], f[2]])
+
+unittest.main()

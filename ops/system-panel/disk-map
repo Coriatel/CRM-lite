@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""disk-map: what every disk on this host is made of, how it grows, one source for agents and the nihul UI.
+
+  disk-map                 summary, for people and agents (reads the last scan; no root needed)
+  disk-map top [N]         largest folders on all disks
+  disk-map growth [H]      what grew in the last H hours (default 24)
+  disk-map json            the whole document
+  disk-map scan [--fast]   measure and publish (root, run by cron). --fast skips the folder walk.
+
+Read-only towards the data it measures. Writes only <OUT>/storage.json and <OUT>/history/.
+"""
+import fcntl, json, os, re, subprocess, sys, time
+from datetime import datetime
+
+OUT = os.environ.get("DISK_MAP_OUT", "/data/services/system-map/storage")
+POOL = "tank"
+GB = 1024 ** 3
+MIN_NODE = GB // 2            # smaller folders are summed into the parent only
+KEEP_DAYS = 90
+LADDER = [(95, "crit"), (90, "bad"), (75, "warn")]
+# Folders on the external disk that may be named. Anything else there is shown as one unnamed "personal" line.
+EXT_NAMED = re.compile(r"^(backups|mn-home-media|archive-root|data-archive-\d+|pre-repair[\w-]*|restore-test-\d+)$")
+LABELS = {
+    "/home/devuser/chats": "דוחות ושיחות עבודה", "/home/devuser/work": "תיקיות עבודה וקוד",
+    "/home/devuser/.claude": "היסטוריית Claude", "/home/devuser/.codex": "היסטוריית Codex",
+    "/home": "תיקיות המשתמשים", "/usr": "מערכת ההפעלה", "/opt": "תוכנות מותקנות", "/var": "נתוני מערכת ויומנים",
+    "/tmp": "קבצים זמניים", "/data/scratch": "ניסויים וקבצים זמניים", "/data/scratch/music-pilot": "ניסויי מוזיקה",
+    "/data/scratch/cc-tmp": "קבצים זמניים של סוכנים", "/data/scratch/steward-llm": "מודל שפה של NAI",
+    "/data/media": "וידאו ואודיו", "/data/home-devuser": "עבודה ישנה שהועברה", "/data/repos": "מאגרי קוד",
+    "/data/venvs": "סביבות Python", "/data/archive": "ארכיון",
+    "/mnt/storage/backups": "גיבויים מקומיים", "/mnt/storage/mn-home-media": "חומרי מקור של וידאו ושמע",
+    "/mnt/storage/archive-root": "ארכיון שיחות",
+    "tank/data/services": "שירותים ואתרים", "tank/data/services/nekuda": "נקודה: קבצים", "tank/docker": "Docker",
+    "tank/data/db": "מסדי נתונים", "tank/data/models": "מודלים", "tank/backups": "גיבויי מסדי נתונים",
+    "tank/data/devuser-backup": "עותק תיקיות העבודה", "tank/incus": "מכונות בדיקה (CI)", "tank/data/stt": "תמלול",
+}
+
+
+def run(cmd, timeout=60, ok=(0,)):
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if p.returncode not in ok:
+        raise RuntimeError(f"{cmd[0]} exit {p.returncode}")
+    return p.stdout
+
+
+def level(pct):
+    return next((k for n, k in LADDER if pct >= n), "ok")
+
+
+def fs(path):
+    s = os.statvfs(path)
+    return s.f_blocks * s.f_frsize, (s.f_blocks - s.f_bfree) * s.f_frsize, s.f_bavail * s.f_frsize
+
+
+def tree(sizes, root, depth):
+    """{path: bytes} from du -> nested nodes >= MIN_NODE, largest first."""
+    def kids(parent, d):
+        pre = parent.rstrip("/") + "/"
+        rows = [p for p in sizes if p.startswith(pre) and "/" not in p[len(pre):] and p != parent and sizes[p] >= MIN_NODE]
+        return [node(p, d) for p in sorted(rows, key=lambda p: -sizes[p])] if d else []
+    def node(p, d):
+        n = {"id": p, "label": LABELS.get(p, os.path.basename(p)), "bytes": sizes[p]}
+        c = kids(p, d - 1)
+        return {**n, "children": c} if c else n
+    return kids(root, depth)
+
+
+def du(root, depth):
+    # exit 1 = some file vanished or was unreadable while walking; the totals are still useful
+    out = run(["nice", "-n", "19", "ionice", "-c3", "du", "-xk", f"--max-depth={depth}", root], 5400, (0, 1))
+    r = {}
+    for line in out.splitlines():
+        kb, _, p = line.partition("\t")
+        if kb.isdigit() and p:
+            r[p] = int(kb) * 1024
+    return r
+
+
+def mask_external(nodes):
+    # no children: folder names inside the external disk stay out of every output
+    named = [{k: v for k, v in n.items() if k != "children"} for n in nodes if EXT_NAMED.match(os.path.basename(n["id"]))]
+    rest = sum(n["bytes"] for n in nodes) - sum(n["bytes"] for n in named)
+    if rest:
+        named.append({"id": "ext:personal", "label": "תיקיות אישיות ואחרות", "bytes": rest})
+    return sorted(named, key=lambda n: -n["bytes"])
+
+
+def zfs_parts():
+    rows = []
+    for line in run(["zfs", "list", "-Hp", "-r", "-o", "name,usedbydataset,usedbysnapshots", "-t", "filesystem,volume", POOL]).splitlines():
+        name, ds, snap = line.split("\t")
+        rows.append((name, int(ds), int(snap)))
+    return rows
+
+
+def pool_tree(rows, data_children):
+    """Live data grouped by area, plus one node for everything only snapshots still hold."""
+    top = {}
+    for name, ds, _ in rows:
+        seg = name.split("/")
+        key = "/".join(seg[:3]) if name.startswith(f"{POOL}/data/") else "/".join(seg[:2])
+        top.setdefault(key, []).append((name, ds))
+    nodes = []
+    for key, members in top.items():
+        total = sum(b for _, b in members)
+        if key == f"{POOL}/data":        # the shared /data folder: real folders instead of one opaque block
+            shown = sum(n["bytes"] for n in data_children)
+            nodes += data_children
+            if total - shown > MIN_NODE:
+                nodes.append({"id": "/data:other", "label": "שאר התיקיות ב-/data", "bytes": total - shown})
+            continue
+        n = {"id": key, "label": LABELS.get(key, key.split("/")[-1]), "bytes": total}
+        c = [{"id": m, "label": LABELS.get(m, m.split("/")[-1]), "bytes": b} for m, b in sorted(members, key=lambda x: -x[1]) if b >= MIN_NODE and m != key]
+        nodes.append({**n, "children": c} if c else n)
+    snaps = sorted(((n, s) for n, _, s in rows if s >= MIN_NODE), key=lambda x: -x[1])
+    nodes.append({"id": "snapshots", "label": "נקודות שחזור", "bytes": sum(s for *_, s in rows),
+                  "children": [{"id": f"snap:{n}", "label": LABELS.get(n, n.split("/")[-1]), "bytes": s} for n, s in snaps]})
+    return sorted((n for n in nodes if n["bytes"] >= MIN_NODE), key=lambda n: -n["bytes"])
+
+
+def close_gap(parts, used):
+    """Make the parts add up to what the disk reports: a rest line, or how much block cloning saves (ZFS)."""
+    gap = used - sum(n["bytes"] for n in parts)
+    if gap > MIN_NODE:
+        parts = sorted(parts + [{"id": "rest", "label": "כל השאר", "bytes": gap}], key=lambda n: -n["bytes"])
+    return parts, max(0, -gap)
+
+
+def swap_files():
+    """Swap files sit directly in / where a folder walk does not list them."""
+    with open("/proc/swaps") as f:
+        rows = [l.split() for l in f.readlines()[1:]]
+    return sum(int(r[2]) * 1024 for r in rows if r[1] == "file" and os.stat(r[0]).st_dev == os.stat("/").st_dev)
+
+
+def flat(nodes):
+    for n in nodes:
+        yield n
+        yield from flat(n.get("children", []))
+
+
+def history():
+    d = os.path.join(OUT, "history")
+    return sorted(os.path.join(d, f) for f in os.listdir(d) if re.fullmatch(r"\d+\.json", f)) if os.path.isdir(d) else []
+
+
+def stamp(f):
+    return int(os.path.basename(f)[:-5])
+
+
+def points(files):
+    """[(time, point)]; an unreadable point is skipped, it must not stop the measuring."""
+    out = []
+    for f in files:
+        try:
+            with open(f) as h:
+                out.append((stamp(f), json.load(h)))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def at_or_before(pts, ts, walked=False):
+    """Newest point not newer than ts (walked = one that really measured folders); None when there is none."""
+    return next((p for t, p in reversed(pts) if t <= ts and (p.get("walked") or not walked)), None)
+
+
+def expired(files, now):
+    """Older than 90 days, and past 8 days everything but one point per 3 hours."""
+    seen, out = set(), []
+    for f in files:
+        t = stamp(f)
+        if t >= now - 8 * 86400:
+            continue
+        slot = t // 10800
+        if t < now - KEEP_DAYS * 86400 or slot in seen:
+            out.append(f)
+        seen.add(slot)
+    return out
+
+
+def write(path, obj):
+    tmp = f"{path}.tmp"
+    if os.path.lexists(tmp):
+        os.unlink(tmp)
+    st = os.stat(OUT)                    # owner = the agents' account, group = the panel service
+    # root writes in a folder another account owns: never follow a link planted there
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640), "w") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+        os.fchmod(f.fileno(), 0o640)
+        os.fchown(f.fileno(), st.st_uid, st.st_gid)
+    os.replace(tmp, path)
+
+
+def forecast(hist, disk, free, now):
+    """Days to full from the last week's trend. Needs 2 days of history, otherwise None (say so, do not guess)."""
+    pts = [(t, p["free"][disk]) for t, p in hist if t >= now - 7 * 86400 and disk in p["free"]]
+    if len(pts) < 8 or pts[-1][0] - pts[0][0] < 2 * 86400:
+        return None
+    mt, mv = sum(t for t, _ in pts) / len(pts), sum(v for _, v in pts) / len(pts)
+    var = sum((t - mt) ** 2 for t, _ in pts)
+    slope = sum((t - mt) * (v - mv) for t, v in pts) / var if var else 0
+    return round(free / -slope / 86400) if slope < -1 else None
+
+
+def scan(fast):
+    os.makedirs(os.path.join(OUT, "history"), exist_ok=True)
+    if os.path.islink(os.path.join(OUT, "history")):
+        sys.exit("disk-map: history is a link, refusing")
+    lock = os.open(os.path.join(OUT, ".lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o640)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("another scan is running"); return 0
+    doc_path, now = os.path.join(OUT, "storage.json"), int(time.time())
+    prev = json.load(open(doc_path)) if os.path.exists(doc_path) else None
+    if fast and not prev:
+        print("no full scan yet"); return 0
+    iso = datetime.now().astimezone().isoformat(timespec="seconds")
+    errors, ext_on = [], os.path.ismount("/mnt/storage")
+    old_walks = (prev or {}).get("_walks", {})
+    walks, walked = dict(old_walks), not fast
+    if not fast:
+        for key, root, depth in (("root", "/", 4), ("data", "/data", 3), ("external", "/mnt/storage", 1)):
+            if key == "external" and not ext_on:
+                continue
+            try:
+                walks[key] = tree(du(root, depth), root, depth)
+            except Exception as e:
+                errors.append(f"{key}: {e}")   # keeps the previous walk
+                walked = False
+        walks["external"] = mask_external(walks.get("external", []))
+    disks = []
+
+    def add(id_, name, what, total, used, free, parts):
+        pct = round(100 * used / total) if total else 0
+        parts, shared = close_gap(parts, used)
+        disks.append({"id": id_, "name": name, "what": what, "total": total, "used": used, "free": free, "pct": pct,
+                      "level": level(pct), "shared": shared, "parts": parts})
+
+    size, alloc, free = (int(v) for v in run(["zpool", "list", "-Hp", "-o", "size,alloc,free", POOL]).split())
+    add("pool", "הדיסק הגדול", "אתרים, מסדי נתונים, מדיה וניסויים", size, alloc, free, pool_tree(zfs_parts(), walks.get("data", [])))
+    t, u, f = fs("/")
+    add("root", "דיסק המערכת", "מערכת ההפעלה, השיחות והעבודה השוטפת", t, u, f,
+        walks.get("root", []) + [{"id": "swap", "label": "זיכרון עזר של המערכת", "bytes": swap_files()}])
+    if ext_on:
+        t, u, f = fs("/mnt/storage")
+        add("external", "הכונן החיצוני", "גיבויים, ארכיון וחומרי מקור", t, u, f, walks.get("external", []))
+    else:
+        errors.append("external: not mounted")
+    files = history()
+    hist = points([f for f in files if stamp(f) >= now - 9 * 86400])
+    day = at_or_before(hist, now - 86400)
+    wday, wweek = at_or_before(hist, now - 86400, True), at_or_before(hist, now - 7 * 86400, True)
+    sizes = {}
+    for d in disks:
+        for n in flat(d["parts"]):
+            sizes[n["id"]] = n["bytes"]
+            for k, h in (("d1", wday), ("d7", wweek)):
+                if h and n["id"] in h["sizes"]:
+                    n[k] = n["bytes"] - h["sizes"][n["id"]]
+        d["d1"] = day["free"].get(d["id"], d["free"]) - d["free"] if day else None
+        d["days_left"] = forecast(hist, d["id"], d["free"], now)
+    doc = {"at": iso, "walked_at": iso if walked else (prev or {}).get("walked_at"), "disks": disks, "errors": errors, "_walks": walks}
+    write(doc_path, doc)
+    write(os.path.join(OUT, "history", f"{now}.json"), {"walked": walked, "free": {d["id"]: d["free"] for d in disks}, "sizes": sizes if walked else {}})
+    for f in expired(files, now):        # our own measurement points only
+        os.remove(f)
+    print(f"ok {iso} " + " ".join(f"{d['id']}={d['pct']}%" for d in disks) + (f" errors={errors}" if errors else ""))
+    return 0
+
+
+def g(b):
+    return f"{b / GB:.1f}G"
+
+
+def load():
+    try:
+        return json.load(open(os.path.join(OUT, "storage.json")))
+    except FileNotFoundError:
+        sys.exit("disk-map: no scan yet (sudo disk-map scan)")
+
+
+def main(argv):
+    cmd = argv[0] if argv else "summary"
+    if cmd == "scan":
+        return scan("--fast" in argv)
+    doc = load()
+    if cmd == "json":
+        doc.pop("_walks", None); print(json.dumps(doc, ensure_ascii=False)); return 0
+    if cmd == "top":
+        rows = sorted(((n["bytes"], d["id"], n["id"]) for d in doc["disks"] for n in flat(d["parts"])), reverse=True)
+        for b, d, i in rows[: int(argv[1]) if len(argv) > 1 else 25]:
+            print(f"{g(b):>8}  {d:<9} {i}")
+        return 0
+    if cmd == "growth":
+        hours = float(argv[1]) if len(argv) > 1 else 24
+        pts = [(t, p) for t, p in points(history()) if p.get("walked")]
+        t0, h = next(((t, p) for t, p in reversed(pts) if t <= time.time() - hours * 3600), pts[0] if pts else (0, None))
+        if not h:
+            print("no earlier folder measurement yet"); return 0
+        # a folder with no earlier number is skipped, not reported as growth of its full size
+        rows = sorted(((n["bytes"] - h["sizes"][n["id"]], n["id"]) for d in doc["disks"] for n in flat(d["parts"]) if n["id"] in h["sizes"]), reverse=True)
+        print(f"growth since {datetime.fromtimestamp(t0):%d.%m %H:%M} (folders measured {doc['walked_at']})")
+        for b, i in [r for r in rows if r[0] > 50 * 1024 ** 2][:25]:
+            print(f"{'+' + g(b):>9}  {i}")
+        return 0
+    if cmd != "summary":
+        print(__doc__); return 2
+    print(f"measured {doc['at']} | folders {doc['walked_at']}")
+    for d in doc["disks"]:
+        left = f" | full in ~{d['days_left']} days" if d.get("days_left") is not None else ""
+        print(f"\n{d['id']}: {d['pct']}% used, {g(d['free'])} free of {g(d['total'])} [{d['level']}]{left}")
+        if d["shared"] > MIN_NODE:
+            print(f"  (parts add up to {g(d['shared'])} more than used: files stored once and shared by ZFS)")
+        for n in d["parts"][:8]:
+            print(f"  {g(n['bytes']):>8}  {n['id']}")
+    for e in doc["errors"]:
+        print("ERROR", e)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
