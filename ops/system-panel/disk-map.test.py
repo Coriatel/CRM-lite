@@ -42,6 +42,14 @@ class T(unittest.TestCase):
         path = os.path.join(dm.OUT, "x.json"); os.symlink(victim, path + ".tmp")
         dm.write(path, {"a": 1})
         self.assertEqual((open(victim).read(), json.load(open(path))), ("keep", {"a": 1}))
+    def test_health_facts_can_fail(self):
+        now = 1_000_000; ok = [{"id": "pool", "free": 60*G}, {"id": "external", "free": 200*G}]
+        hist = [(now - 90000, {"free": {"pool": 400*G}}), (now - 3600, {"free": {"pool": 70*G, "external": 200*G}})]
+        h = dm.health(ok, hist, now, now - 60)
+        self.assertEqual((h["external_free_ok"], h["no_sudden_drop"], h["folders_fresh"]), (True, True, True))   # 400G is over a day old
+        bad = dm.health([{"id": "pool", "free": 40*G}], hist, now, now - 9*3600)
+        self.assertEqual((bad["external_free_ok"], bad["no_sudden_drop"], bad["folders_fresh"]), (False, False, False))
+        self.assertFalse(dm.health(ok, [], now, None)["folders_fresh"])
     def test_expired_thins_old_points(self):
         now = 100 * 86400; d = 10800
         f = [f"{t}.json" for t in (d, 50*86400, 50*86400 + 900, 50*86400 + d, now - 60)]

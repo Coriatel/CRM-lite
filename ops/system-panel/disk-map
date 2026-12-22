@@ -17,6 +17,9 @@ POOL = "tank"
 GB = 1024 ** 3
 MIN_NODE = GB // 2            # smaller folders are summed into the parent only
 KEEP_DAYS = 90
+EXT_MIN_FREE = 50 * GB         # owner 2026-12-22: at least this much stays free on the external disk
+DROP_24H = 25 * GB             # losing more than this within a day is unusual here
+WALK_MAX_AGE = 8 * 3600        # folders are walked every 3 hours; two missed walks = the measuring is broken
 LADDER = [(95, "crit"), (90, "bad"), (75, "warn")]
 # Folders on the external disk that may be named. Anything else there is shown as one unnamed "personal" line.
 EXT_NAMED = re.compile(r"^(backups|mn-home-media|archive-root|data-archive-\d+|pre-repair[\w-]*|restore-test-\d+)$")
@@ -203,6 +206,18 @@ def forecast(hist, disk, free, now):
     return round(free / -slope / 86400) if slope < -1 else None
 
 
+def health(disks, hist, now, walked_ts):
+    """Three plain facts the Health Center reads. Free space of / and /data has its own checks there."""
+    free = {d["id"]: d["free"] for d in disks}
+    drops = {}
+    for k in free:
+        best = max((p["free"][k] for t, p in hist if t >= now - 86400 and k in p["free"]), default=free[k])
+        drops[k] = max(0, best - free[k])
+    return {"external_free_ok": "external" in free and free["external"] >= EXT_MIN_FREE,
+            "no_sudden_drop": all(v <= DROP_24H for v in drops.values()),
+            "folders_fresh": walked_ts is not None and now - walked_ts <= WALK_MAX_AGE, "drop_24h": drops}
+
+
 def scan(fast):
     os.makedirs(os.path.join(OUT, "history"), exist_ok=True)
     if os.path.islink(os.path.join(OUT, "history")):
@@ -261,7 +276,9 @@ def scan(fast):
                     n[k] = n["bytes"] - h["sizes"][n["id"]]
         d["d1"] = day["free"].get(d["id"], d["free"]) - d["free"] if day else None
         d["days_left"] = forecast(hist, d["id"], d["free"], now)
-    doc = {"at": iso, "walked_at": iso if walked else (prev or {}).get("walked_at"), "disks": disks, "errors": errors, "_walks": walks}
+    walked_at = iso if walked else (prev or {}).get("walked_at")
+    walked_ts = datetime.fromisoformat(walked_at).timestamp() if walked_at else None
+    doc = {"at": iso, "walked_at": walked_at, "health": health(disks, hist, now, walked_ts), "disks": disks, "errors": errors, "_walks": walks}
     write(doc_path, doc)
     write(os.path.join(OUT, "history", f"{now}.json"), {"walked": walked, "free": {d["id"]: d["free"] for d in disks}, "sizes": sizes if walked else {}})
     for f in expired(files, now):        # our own measurement points only
