@@ -228,7 +228,11 @@ def scan(fast):
     except BlockingIOError:
         print("another scan is running"); return 0
     doc_path, now = os.path.join(OUT, "storage.json"), int(time.time())
-    prev = json.load(open(doc_path)) if os.path.exists(doc_path) else None
+    try:
+        with open(doc_path) as f:
+            prev = json.load(f)
+    except (OSError, ValueError):        # first run, or a damaged file: measure again from scratch
+        prev = None
     if fast and not prev:
         print("no full scan yet"); return 0
     iso = datetime.now().astimezone().isoformat(timespec="seconds")
