@@ -54,5 +54,16 @@ class T(unittest.TestCase):
         now = 100 * 86400; d = 10800
         f = [f"{t}.json" for t in (d, 50*86400, 50*86400 + 900, 50*86400 + d, now - 60)]
         self.assertEqual(dm.expired(f, now), [f[0], f[2]])
+    def test_hourly_report(self):
+        now = 1_800_000_000; iso = dm.datetime.fromtimestamp(now - 600).astimezone().isoformat(timespec="seconds")
+        doc = {"at": iso, "walked_at": iso, "errors": [], "disks": [
+            {"id": "pool", "name": "P", "pct": 93, "level": "bad", "free": 59*G, "days_left": None, "parts": [{"id": "a", "label": "A", "bytes": 30*G}]},
+            {"id": "external", "name": "E", "pct": 96, "level": "crit", "free": 40*G, "days_left": None, "parts": []}]}
+        pts = [(now - 5000, {"walked": True, "free": {"pool": 60*G, "external": 40*G}, "sizes": {"a": 28*G}}), (now - 600, {"walked": True, "free": {}, "sizes": {"a": 30*G}})]
+        t = dm.report(doc, pts, now, {"no_staging": True, "data_avail_gib": 34})
+        for want in ("-1.0GB", "A: +2.0GB", "אסורות כרגע", "חסרים 16GB", "לא נשמרת"):
+            self.assertIn(want, t)
+        t = dm.report({**doc, "walked_at": None}, [], now, {})      # first run, no guard data: said, not guessed
+        self.assertIn("אין מדידה קודמת", t); self.assertIn("לא ידוע", t); self.assertNotIn("/data:", t)
 
 unittest.main()

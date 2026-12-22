@@ -5,9 +5,10 @@
   disk-map top [N]         largest folders on all disks
   disk-map growth [H]      what grew in the last H hours (default 24)
   disk-map json            the whole document
+  disk-map report [--save] the hourly report in Hebrew (--save: root, writes <OUT>/report.md)
   disk-map scan [--fast]   measure and publish (root, run by cron). --fast skips the folder walk.
 
-Read-only towards the data it measures. Writes only <OUT>/storage.json and <OUT>/history/.
+Read-only towards the data it measures. Writes only <OUT>/storage.json, <OUT>/report.md and <OUT>/history/.
 """
 import fcntl, json, os, re, subprocess, sys, time
 from datetime import datetime
@@ -19,7 +20,7 @@ MIN_NODE = GB // 2            # smaller folders are summed into the parent only
 KEEP_DAYS = 90
 EXT_MIN_FREE = 50 * GB         # owner 2026-12-22: at least this much stays free on the external disk
 DROP_24H = 25 * GB             # losing more than this within a day is unusual here
-WALK_MAX_AGE = 8 * 3600        # folders are walked every 3 hours; two missed walks = the measuring is broken
+WALK_MAX_AGE = 8 * 3600        # folders are walked hourly 08-22 and once at 03:11; the longest planned gap is 5 hours
 LADDER = [(95, "crit"), (90, "bad"), (75, "warn")]
 # Folders on the external disk that may be named. Anything else there is shown as one unnamed "personal" line.
 EXT_NAMED = re.compile(r"^(backups|mn-home-media|archive-root|data-archive-\d+|pre-repair[\w-]*|restore-test-\d+)$")
@@ -193,7 +194,7 @@ def write(path, obj):
     st = os.stat(OUT)                    # owner = the agents' account, group = the panel service
     # root writes in a folder another account owns: never follow a link planted there
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640), "w") as f:
-        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+        f.write(obj) if isinstance(obj, str) else json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
         os.fchmod(f.fileno(), 0o640)
         os.fchown(f.fileno(), st.st_uid, st.st_gid)
     os.replace(tmp, path)
@@ -256,7 +257,7 @@ def scan(fast):
     disks = []
 
     def add(id_, name, what, total, used, free, parts):
-        pct = round(100 * used / total) if total else 0
+        pct = round(100 * used / (used + free)) if used + free else 0   # like df: space reserved for root is not free
         parts, shared = close_gap(parts, used)
         disks.append({"id": id_, "name": name, "what": what, "total": total, "used": used, "free": free, "pct": pct,
                       "level": level(pct), "shared": shared, "parts": parts})
@@ -295,6 +296,54 @@ def scan(fast):
     return 0
 
 
+def report(doc, pts, now, guard):
+    """Hourly report from what is already measured: no walk of its own."""
+    prev = at_or_before(pts, now - 50 * 60)
+    walk_ts = datetime.fromisoformat(doc["walked_at"]).timestamp() if doc["walked_at"] else 0
+    before = next(((t, p) for t, p in reversed(pts) if p.get("walked") and t <= walk_ts - 50 * 60), None)
+    sign = lambda b: f"{b / GB:+.1f}GB"
+    out = [f"# מצב הדיסקים, {datetime.fromtimestamp(now):%d.%m %H:%M}", "",
+           f"נפח נמדד {doc['at'][11:16]}, תיקיות נמדדו {doc['walked_at'][:16].replace('T', ' ') if doc['walked_at'] else 'עוד לא'}.", "",
+           "| דיסק | מלא | פנוי | שינוי במקום הפנוי בשעה |", "|---|---|---|---|"]
+    advice = []
+    for d in doc["disks"]:
+        ch = sign(d["free"] - prev["free"][d["id"]]) if prev and d["id"] in prev["free"] else "אין מדידה קודמת"
+        out.append(f"| {d['name']} | {d['pct']}% | {d['free'] / GB:.1f}GB | {ch} |")
+        if d["level"] in ("bad", "crit"):
+            advice.append(f"{d['name']}: לפנות מקום, ולא להתחיל בו העתקות או התקנות גדולות.")
+        if d["id"] != "external" and d.get("days_left") is not None and d["days_left"] <= 14:
+            advice.append(f"{d['name']}: בקצב הנוכחי יתמלא בעוד כ-{max(1, d['days_left'])} ימים.")
+    data = guard.get("data_avail_gib")
+    if data is not None:
+        out += ["", f"זמין לשימוש ב-/data: {data}GB."]
+        if data < 50:
+            advice.append(f"/data: חסרים {50 - data}GB עד היעד של 50GB.")
+    ext = next((d for d in doc["disks"] if d["id"] == "external"), None)
+    out.append(f"רזרבה בכונן החיצוני: {'נשמרת' if ext and ext['free'] >= EXT_MIN_FREE else 'לא נשמרת'} (לפחות 50GB).")
+    if not ext or ext["free"] < EXT_MIN_FREE:
+        advice.append("הכונן החיצוני: לעצור העברות אליו עד שיתפנה מקום." if ext else "הכונן החיצוני לא מחובר.")
+    ns = guard.get("no_staging")
+    out.append("העתקות והתקנות גדולות: " + ("לא ידוע" if ns is None else "אסורות כרגע (no-staging)" if ns else "מותרות") + ".")
+    rows = [(n["bytes"], d["name"], n) for d in doc["disks"] for n in d["parts"]]
+    out += ["", "## החלקים הגדולים"] + [f"- {n['label']} ({name}): {b / GB:.0f}GB" for b, name, n in sorted(rows, key=lambda r: -r[0])[:8]]
+    if before:
+        grew = sorted(((n["bytes"] - before[1]["sizes"][n["id"]], n["label"]) for d in doc["disks"] for n in flat(d["parts"]) if n["id"] in before[1]["sizes"]), reverse=True)
+        grew = [(b, l) for b, l in grew if b >= 100 * 1024 ** 2][:6]
+        out += ["", f"## מה גדל מאז {datetime.fromtimestamp(before[0]):%H:%M}"] + ([f"- {l}: {sign(b)}" for b, l in grew] or ["- שום דבר מעל 0.1GB"])
+    if doc["errors"]:
+        advice.append("חלק מהמדידה נכשל, המספרים עלולים להיות חסרים.")
+    return "\n".join(out + ["", "## מה כדאי לעשות"] + [f"- {a}" for a in advice or ["אין צורך בפעולה."]]) + "\n"
+
+
+def guard_status():
+    try:
+        with open("/var/lib/storage-guard/status.json") as f:
+            s = json.load(f)
+        return s if time.time() - datetime.fromisoformat(s["ts"]).timestamp() < 3600 else {}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
 def g(b):
     return f"{b / GB:.1f}G"
 
@@ -313,6 +362,13 @@ def main(argv):
     doc = load()
     if cmd == "json":
         doc.pop("_walks", None); print(json.dumps(doc, ensure_ascii=False)); return 0
+    if cmd == "report":
+        text = report(doc, points(history()), int(time.time()), guard_status())
+        if "--save" in argv:
+            write(os.path.join(OUT, "report.md"), text)
+        else:
+            print(text, end="")
+        return 0
     if cmd == "top":
         rows = sorted(((n["bytes"], d["id"], n["id"]) for d in doc["disks"] for n in flat(d["parts"])), reverse=True)
         for b, d, i in rows[: int(argv[1]) if len(argv) > 1 else 25]:
