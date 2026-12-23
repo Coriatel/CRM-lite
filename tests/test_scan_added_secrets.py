@@ -171,7 +171,11 @@ class SecretScanTests(unittest.TestCase):
 
     def test_ci_invokes_same_scanner_without_bypass(self):
         workflow = (Path(__file__).parents[1] / ".github" / "workflows" / "secret-hygiene.yml").read_text()
-        self.assertIn("pull_request_target:", workflow)
+        # GitHub no longer starts pull_request_target here, and a skipped required check passes
+        self.assertNotIn("pull_request_target:", workflow)
+        required = workflow.split("\n  added-line-scan:\n", 1)[1].split("\n  bootstrap-added-line-scan:\n", 1)[0]
+        self.assertNotIn("\n    if:", "\n" + required)
+        self.assertIn("scan_added_secrets.py --commits", required)
         self.assertIn("pull_request:", workflow)
         self.assertIn("push:", workflow)
         self.assertIn("ref: ${{ github.event.repository.default_branch }}", workflow)
