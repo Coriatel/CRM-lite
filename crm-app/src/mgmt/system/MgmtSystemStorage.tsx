@@ -8,12 +8,12 @@ import { when } from "./model";
 import { getSystem, type SystemMap } from "./systemApi";
 import "./system.css";
 
-export interface StoragePart { id: string; label: string; bytes: number; children?: StoragePart[]; d1?: number | null; d7?: number | null }
+export interface StoragePart { id: string; label: string; bytes: number; children?: StoragePart[]; kind?: string; about?: string; d1?: number | null; d7?: number | null }
 export interface StorageDisk {
   id: string; name: string; what: string; total: number; free: number; pct: number;
-  level: "ok" | "warn" | "bad" | "crit"; shared: number; reserved?: number; parts: StoragePart[]; d1: number | null; days_left: number | null;
+  level: "ok" | "warn" | "bad" | "crit"; shared: number; reserved?: number; parts: StoragePart[]; d1: number | null; days_left: number | null; kinds?: Record<string, number>;
 }
-export interface StorageMap { at: string; walked_at: string | null; health?: { folders_fresh?: boolean }; disks: StorageDisk[]; errors: string[] }
+export interface StorageMap { at: string; walked_at: string | null; health?: { folders_fresh?: boolean }; kinds?: Record<string, string>; picture?: { grew: string[]; todo: string[] }; disks: StorageDisk[]; errors: string[] }
 
 const GB = 2 ** 30;
 const TOP = 7;
@@ -36,14 +36,18 @@ function withRest(p: StoragePart): StoragePart[] {
   return kids.length && rest >= GB ? [...kids, { id: `${p.id}:rest`, label: "כל השאר", bytes: rest }] : kids;
 }
 
-function Row({ p, max }: { p: StoragePart; max: number }) {
+type Kinds = Record<string, string>;
+
+function Row({ p, max, kinds }: { p: StoragePart; max: number; kinds: Kinds }) {
   const [open, setOpen] = useState(false);
   const kids = p.id === "small" ? withRest(p) : foldSmall(withRest(p));
+  const line = [p.kind && kinds[p.kind], p.about].filter(Boolean).join(". ");
   const body = (
     <>
       <span className="sy-t"><Bidi t={p.label} />{kids.length > 0 && <span className="sy-du-chev" aria-hidden="true">⌄</span>}</span>
       <span className="sy-du-n"><Gb b={p.bytes} /></span>
-      <span className="sy-du-bar" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (100 * p.bytes) / max)}%` }} /></span>
+      {line && <span className="sy-s sy-wide"><Bidi t={line} /></span>}
+      {p.id !== "small" && <span className="sy-du-bar" aria-hidden="true"><i style={{ inlineSize: `${Math.min(100, (100 * p.bytes) / max)}%` }} /></span>}
       {p.d1 != null && Math.abs(p.d1) >= GB && (
         <span className="sy-s sy-wide">{p.d1 > 0 ? "גדל" : "קטן"} ב־<Gb b={Math.abs(p.d1)} /> ביממה</span>
       )}
@@ -56,12 +60,13 @@ function Row({ p, max }: { p: StoragePart; max: number }) {
       ) : (
         <div className="sy-du-row">{body}</div>
       )}
-      {open && <ul className="sy-du-sub">{kids.map((c) => <Row key={c.id} p={c} max={max} />)}</ul>}
+      {open && <ul className="sy-du-sub">{kids.map((c) => <Row key={c.id} p={c} max={max} kinds={kinds} />)}</ul>}
     </li>
   );
 }
 
-function Disk({ d }: { d: StorageDisk }) {
+function Disk({ d, kinds }: { d: StorageDisk; kinds: Kinds }) {
+  const split = Object.entries(d.kinds ?? {}).filter(([k, b]) => kinds[k] && b >= GB).sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...d.parts.map((p) => p.bytes));
   return (
     <section aria-labelledby={`du-${d.id}`}>
@@ -72,13 +77,23 @@ function Disk({ d }: { d: StorageDisk }) {
         <p className="sy-du-free"><b><Gb b={d.free} /></b> פנויים <span className="sy-s">מתוך <Gb b={d.total} /></span></p>
         <p className="sy-s">{d.what}</p>
         {d.days_left != null && d.days_left <= SOON_DAYS && <p className="sy-s sy-du-care">בקצב של הימים האחרונים יתמלא בעוד <bdi>{Math.max(1, Math.round(d.days_left))}</bdi> ימים בערך.</p>}
-        <ul className="sy-du-list" aria-label={`ממה מורכב ${d.name}`}>{foldSmall(d.parts).map((p) => <Row key={p.id} p={p} max={max} />)}</ul>
+        {split.length > 0 && (
+          <ul className="sy-du-kinds" aria-label={`סוגי התוכן ב${d.name}`}>{split.map(([k, b]) => <li key={k}>{kinds[k]} <b><Gb b={b} /></b></li>)}</ul>
+        )}
+        <ul className="sy-du-list" aria-label={`ממה מורכב ${d.name}`}>{foldSmall(d.parts).map((p) => <Row key={p.id} p={p} max={max} kinds={kinds} />)}</ul>
         {d.shared >= GB && <p className="sy-s sy-after">סכום השורות גדול ב־<Gb b={d.shared} /> ממה שתפוס בפועל, כי קבצים זהים נשמרים בדיסק פעם אחת.</p>}
         {(d.reserved ?? 0) >= GB && <p className="sy-s sy-after">עוד <Gb b={d.reserved ?? 0} /> שמורים למערכת עצמה, ואי אפשר לשמור בהם קבצים.</p>}
       </div>
     </section>
   );
 }
+
+const Lines = ({ title, lines }: { title: string; lines: string[] }) => (
+  <>
+    <h2 className="sy-sec">{title}</h2>
+    <ul className="mg-panel sy-du sy-du-lines">{lines.map((t) => <li key={t}><Bidi t={t} /></li>)}</ul>
+  </>
+);
 
 export function MgmtSystemStorage() {
   const st = useLoad<StorageMap>(() => getSystem<StorageMap>("storage"), []);
@@ -97,7 +112,13 @@ export function MgmtSystemStorage() {
             {old ? "המדידה לא התעדכנה מאז " : "נמדד "}<Bidi t={when(s.at, null)} />{s.walked_at && <> · {oldFolders ? "גודל התיקיות לא התעדכן מאז " : "תיקיות: "}<Bidi t={when(s.walked_at, null)} /></>}
           </p>
           {s.errors.length > 0 && <p className="sy-note">חלק מהמדידה האחרונה לא הצליח, ולכן ייתכן שחסרות שורות.</p>}
-          <div className="sy-du-grid">{s.disks.map((d) => <Disk key={d.id} d={d} />)}</div>
+          {s.picture && (
+            <section className="sy-du-picture" aria-label="תמונת מצב">
+              <div><Lines title="מה כדאי לעשות" lines={s.picture.todo.length ? s.picture.todo : ["אין צורך בפעולה."]} /></div>
+              {s.picture.grew.length > 0 && <div><Lines title="מה גדל ביממה האחרונה" lines={s.picture.grew} /></div>}
+            </section>
+          )}
+          <div className="sy-du-grid">{s.disks.map((d) => <Disk key={d.id} d={d} kinds={s.kinds ?? {}} />)}</div>
         </>
       )}
     </>
