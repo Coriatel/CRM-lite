@@ -23,10 +23,10 @@ export type Line = { a: string; b: string; n?: number; dash?: boolean; o?: strin
 
 export const atlasHref = (p: AtlasP, over: Partial<AtlasP> = {}) => {
   const q = { ...p, ...over };
-  const s = (["ly", "o", "z", "d", "pw"] as const).filter((k) => q[k] && !(k === "ly" && q.ly === "struct")).map((k) => `${k}=${encodeURIComponent(q[k]!)}`);
-  return `/m/system/map${s.length ? `?${s.join("&")}` : ""}`;
+  const s = (["ly", "o", "z", "d", "pw"] as const).filter((k) => q[k] && !(k === "ly" && q.ly === "struct" && (q.z || q.d || q.pw))).map((k) => `${k}=${encodeURIComponent(q[k]!)}`);
+  return `/m/system/map?${s.join("&") || "ly=struct"}`;
 };
-export const fsHref = (p: AtlasP, over: Partial<AtlasP> = {}) => { const h = atlasHref(p, over); return `${h}${h.includes("?") ? "&" : "?"}fs=1`; };
+export const fsHref = (p: AtlasP, over: Partial<AtlasP> = {}) => { const h = atlasHref(p, over); return `${h}&fs=1`; };
 export const gNodes = (m: Model, g?: Group) => (g ? (g.node_ids || g.component_ids || []).map((i) => m.N[i]).filter(Boolean) : []);
 export const zNodes = (m: Model, z: Zone) => m.nodes.filter((n) => ZG[n.group || ""] === z.id);
 export const needsLook = (ns: SystemNode[]) => [...ns.filter(isProblem), ...ns.filter((n) => n.state === "not running" && !isProblem(n))];
@@ -295,7 +295,7 @@ export function Atlas({ m, x, edges, p }: { m: Model; x: Services; edges: Edge[]
           {PEOPLE.map((w) => <Link key={w} className="sy-chip" to={atlasHref(P, { pw: P.pw === w ? null : w })} aria-current={P.pw === w ? "true" : undefined}>{w === "לא ידוע" ? "לא ידוע של מי" : w}</Link>)}
         </div>
       )}
-      {P.o && <p className="sy-s sy-detlink"><Link to={`/m/system/map?o=${P.o}`}>התרשים המפורט של המסלול: כל שירות, וכל קשר ביניהם</Link></p>}
+      {P.o && <p className="sy-s sy-detlink"><Link to={`/m/system/map?o=${P.o}`}>המסלול הזה, תחנה אחר תחנה</Link></p>}
       <div className="sy-agrid">
         <div className="mg-panel sy-awrap">
           <nav className="sy-crumbs" aria-label="איפה אני במפה">
@@ -319,7 +319,7 @@ export function Atlas({ m, x, edges, p }: { m: Model; x: Services; edges: Edge[]
               : d ? null : z ? <span>לחיצה על תחום מראה ממה הוא בנוי</span>
               : P.ly === "routes" ? <><span>המספר = סדר השלבים במסלול</span><span>חץ = המסלול עובר לאזור אחר</span><span><i className="sy-ln sy-dash" />קו מקווקו: לומדים בנקודה שלי שגם תורמים</span></>
               : <><span><i className="sy-ln" />קו = יש קשרים בנתונים בין האזורים</span><span><i className="sy-ln sy-dash" />קו מקווקו = קשר לא ודאי</span></>}
-            <Link to="/m/system/map?det=1">התוצאות והשירותים כרשימה</Link>
+            <Link to="/m/system/map">המסלולים, תחנה אחר תחנה</Link>
           </div>
         </div>
         <aside className="sy-aside" aria-label="מבט על">

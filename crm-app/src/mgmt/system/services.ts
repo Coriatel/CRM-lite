@@ -1,11 +1,11 @@
 import type { SystemNode } from "./systemApi";
-import { groupStatus, isProblem, nodeStatus, type Model } from "./model";
+import { groupStatus, isProblem, nodeStatus, title, type Model } from "./model";
 
 // The curated service map of the approved mockup (v4d): named services backed by real records (ids) or a whole domain (g),
 // the links between them, and the four outcomes the owner cares about. A link counts as verified only when the map has an edge.
 export interface Svc { id: string; o: string; t: string; s: string; ids?: string[]; g?: string; ext?: 1 }
 export interface Link { a: string; b: string; l: string; ty: "f" | "u" | "n" | "x"; ok: boolean }
-export interface Outcome { id: string; t: string; ok: string; key: string[] }
+export interface Outcome { id: string; t: string; ok: string; r: string; stop: string; key: string[] }
 
 export const SVC: Svc[] = [
   { id: "rec", o: "lesson", t: "הקלטות השיעורים", s: "Google Drive: שם נשמרת כל הקלטה", ids: ["ext:google-drive"], ext: 1 },
@@ -36,11 +36,42 @@ const LINK_DEFS: [string, string, string, Link["ty"]][] = [
   ["hook", "crm", "רושם קבלה ב", "f"], ["crm", "books", "מעביר לספרים", "f"],
 ];
 export const OUTCOMES: Outcome[] = [
-  { id: "lesson", t: "השיעור מגיע ללומדים", ok: "השיעורים זמינים ללומדים", key: ["lib", "nek"] },
-  { id: "donation", t: "תרומה הופכת להכנסה", ok: "אפשר לתרום, והתשלום נרשם", key: ["give", "tak"] },
-  { id: "ai", t: "שאלה מקבלת תשובה", ok: "נשמה AI עונה על שאלות", key: ["nai"] },
-  { id: "owner", t: "תקלה מגיעה אליך", ok: "התראות ודיווחים מגיעים אליך", key: ["rep"] },
+  { id: "lesson", t: "השיעור מגיע ללומדים", ok: "השיעורים זמינים ללומדים", r: "שיעור", stop: "השיעורים לא מגיעים ללומדים כרגיל", key: ["lib", "nek"] },
+  { id: "donation", t: "תרומה הופכת להכנסה", ok: "אפשר לתרום, והתשלום נרשם", r: "תרומה", stop: "יש תקלה במסלול התרומות", key: ["give", "tak"] },
+  { id: "ai", t: "שאלה מקבלת תשובה", ok: "נשמה AI עונה על שאלות", r: "שאלה", stop: "נשמה AI לא עונה כרגיל", key: ["nai"] },
+  { id: "owner", t: "תקלה מגיעה אליך", ok: "התראות ודיווחים מגיעים אליך", r: "תקלה", stop: "ההתראות לא מגיעות אליך כרגיל", key: ["rep"] },
 ];
+// The same services told as a route, in the order things really happen (approved sketch 2, 23.12).
+export interface Stop { id: string; t: string; s: string }
+export const STOPS: Record<string, Stop[]> = {
+  lesson: [
+    { id: "rec", t: "הרב מלמד ב־Google Meet", s: "ההקלטה נשמרת לבד ב־Google Drive" },
+    { id: "pipe", t: "המחשב שלנו מוצא את ההקלטה", s: "בודק כל רבע שעה אם יש שיעור חדש" },
+    { id: "vid", t: "הווידאו עולה ל־Vimeo", s: "שם הלומדים צופים בו" },
+    { id: "stt", t: "הדיבור הופך לטקסט", s: "על כרטיס המסך שלנו, בלי תשלום לכל שיעור" },
+    { id: "sum", t: "נכתב סיכום ונבדק", s: "סוכן אחד כותב, סוכן אחר בודק מול התמלול" },
+    { id: "lib", t: "השיעור נכנס לספרייה", s: "אתערותא: וידאו, תמלול, סיכום וחיפוש" },
+    { id: "nek", t: "הלומדים רואים אותו בנקודה שלי", s: "לצד השאלות, הסדנאות והקבוצות" },
+  ],
+  donation: [
+    { id: "give", t: "אדם נכנס לעמוד התרומה", s: "גם מתוך נקודה שלי" },
+    { id: "tak", t: "התשלום נגבה בתקבול", s: "חברת הסליקה, שירות חיצוני" },
+    { id: "hook", t: "התשלום נקלט אצלנו", s: "תהליך אוטומטי רושם כל תשלום" },
+    { id: "crm", t: "התורם נרשם ברשימת התורמים", s: "אנשי הקשר, התורמים והקבלות" },
+    { id: "books", t: "ההכנסה נרשמת בספרי העמותה", s: "הנהלת החשבונות" },
+  ],
+  ai: [
+    { id: "nai", t: "השאלה מגיעה לנשמה AI", s: "הסוכן שעונה על שאלות" },
+    { id: "may", t: "הוא מחפש מקורות במעיינותיך", s: "מאגר המקורות שלנו" },
+    { id: "claude", t: "Claude כותב את התשובה", s: "מודל השפה, שירות חיצוני" },
+  ],
+  owner: [
+    { id: "mon", t: "המערכת בודקת את עצמה", s: "בדיקות אוטומטיות מחפשות מה נעצר" },
+    { id: "rep", t: "מה שדורש אותך הופך להודעה", s: "סיכום הבוקר ודיווח על תקלות" },
+    { id: "tg", t: "ההודעה נשלחת בטלגרם", s: "ערוץ ההתראות אליך" },
+    { id: "wa", t: "או בוואטסאפ", s: "הודעות אליך ולקבוצות" },
+  ],
+};
 export const SV: Record<string, Svc> = Object.fromEntries(SVC.map((s) => [s.id, s]));
 export const OC: Record<string, Outcome> = Object.fromEntries(OUTCOMES.map((o) => [o.id, o]));
 
@@ -81,6 +112,15 @@ export function downstream(x: Services, id: string): Svc[] {
   }
   return [...seen].map((i) => SV[i]);
 }
+/** The stations of a route that get nothing to work on while an earlier one is stopped: the work goes from a to b on both kinds of link. */
+export function heldAfter(x: Services, stops: Stop[], stopped: string[]): Set<string> {
+  const at = (id: string) => stops.findIndex((p) => p.id === id), held = new Set<string>(), q = [...stopped];
+  while (q.length) {
+    const cur = q.shift()!;
+    for (const l of x.links) if (l.a === cur && l.ty !== "x" && at(l.b) > at(cur) && !held.has(l.b)) { held.add(l.b); q.push(l.b); }
+  }
+  return held;
+}
 export const outcomesOf = (x: Services, id: string): Outcome[] => [...new Set([SV[id].o, ...downstream(x, id).map((s) => s.o)])].map((o) => OC[o]);
 
 export function outcomeStatus(x: Services, o: Outcome) {
@@ -93,4 +133,16 @@ export function outcomeStatus(x: Services, o: Outcome) {
     unkS: ss.filter((z) => z.st.k === "unk").map((z) => z.s),
     unvL: x.links.filter((l) => !l.ok && (SV[l.a].o === o.id || SV[l.b].o === o.id)),
   };
+}
+
+const HOURLY_GRACE = 3 * 36e5; // the scan runs every hour; after three with none, "works" is no longer a fact
+/** The one line at the top of the home page: is the system working. Said only from a fresh scan. */
+export function headline(x: Services, open: number, now = Date.now()): { k: "ok" | "down" | "unk"; t: string; s: string } {
+  if (now - +new Date(x.m.gen || 0) > HOURLY_GRACE) return { k: "unk", t: "לא ידוע מה המצב עכשיו", s: "הבדיקה אמורה לרוץ בכל שעה, ולא רצה." };
+  const care = open ? (open === 1 ? "דבר אחד צריך טיפול." : `${open} דברים צריכים טיפול.`) : "";
+  const stopped = OUTCOMES.filter((o) => outcomeStatus(x, o).k === "down");
+  if (stopped.length) return { k: "down", t: stopped[0].stop, s: [...stopped.slice(1).map((o) => `${o.stop}.`), care].filter(Boolean).join(" ") };
+  const sites = x.m.nodes.filter((n) => n.kind === "site" && isProblem(n));
+  if (sites.length) return { k: "down", t: sites.length === 1 ? `${title(sites[0])} לא נפתח` : `${sites.length} אתרים לא נפתחים`, s: care };
+  return { k: "ok", t: "המערכת עובדת", s: care };
 }

@@ -3,12 +3,14 @@ import { useLoad } from "../useLoad";
 import { MgLoading, MgNotice } from "../MgState";
 import { Link } from "react-router-dom";
 import { itemHref, SystemHead } from "./SystemHead";
-import { qCount } from "./questions";
+import { openQs, qConsequence, qCount } from "./questions";
 import { getSystem, type CiCard, type SystemChange, type SystemMap, type SystemNode } from "./systemApi";
-import { buildModel, chapters, consequence, daysBetween, homeLists, isProblem, lastGood, nodeStatus, stateWord, title, when, whose, W, type Model, type StatusK } from "./model";
-import { buildServices, OUTCOMES, outcomeStatus, outcomesOf, svcOf, type Services } from "./services";
+import { buildModel, chapters, consequence, dayChanges, daysBetween, homeLists, isProblem, lastGood, nodeStatus, stateWord, title, when, whose, W, type Model, type StatusK } from "./model";
+import { buildServices, headline, outcomesOf, svcOf, type Services } from "./services";
 import "./system.css";
 
+/** The status as a dot in a list's own column. The word is always there for a screen reader, and in sight whenever it is not "works". */
+export const Dot = ({ k, w }: { k: StatusK; w?: string }) => <span className={`sy-dot sy-dot-${k}`}>{w !== "" && <span className="sr-only">{w ?? W[k]}. </span>}</span>;
 export const St = ({ k }: { k: StatusK }) => <span className={`sy-st sy-st-${k}`}>{W[k]}</span>;
 
 // Hebrew that may carry Latin names or numbers: isolate every Latin/digit run so order and parentheses stay right.
@@ -33,14 +35,18 @@ export const Whose = ({ n }: { n: SystemNode }) => {
 
 function ProbRow({ n, m, x }: { n: SystemNode; m: Model; x: Services }) {
   const sv = svcOf(x, n);
-  const since = n.failing_since ? ` · מאז ${when(n.failing_since as string, m.gen)}` : "";
+  const why = consequence(n, m), good = lastGood(n), k = nodeStatus(n).k;
   const group = m.groups.find((g) => g.id === n.group)?.name_he || "";
+  // A reason that names its own time ("הריצה האחרונה נכשלה (היום 02:15)") does not need a second one.
+  const line = [why, n.failing_since && !/\d:\d\d/.test(why) && `מאז ${when(n.failing_since as string, m.gen)}`, good && `עבד לאחרונה ${when(good, m.gen)}`].filter(Boolean).join(" · ");
+  const hits = sv.length ? `פוגע במסלול: ${outcomesOf(x, sv[0].id).map((o) => o.t).join(", ")}` : "לא פוגע באף מסלול";
   return (
     <li className="sy-row">
-      <Link className="sy-link" to={itemHref(n.id)}>
-        <span className="sy-t"><St k={nodeStatus(n).k} /> <Bidi t={title(n)} /><Whose n={n} /></span>
-        <span className="sy-s"><Bidi t={`${consequence(n, m)}${since} · עבר בהצלחה לאחרונה: ${when(lastGood(n), m.gen)}`} /></span>
-        <span className="sy-s">{group}{sv.length ? ` · משפיע על: ${outcomesOf(x, sv[0].id).map((o) => o.t).join(", ")}` : " · לא משבש אף תוצאה במפה"}</span>
+      <Dot k={k} w="" />
+      <Link className="sy-link sy-go" to={itemHref(n.id)}>
+        <span className="sy-t"><Bidi t={title(n)} />{whose(n) !== "לא ידוע" && <Whose n={n} />} <span className={`sy-st-w sy-st-${k}`}>{W[k]}</span></span>
+        <span className="sy-s"><Bidi t={line} /></span>
+        <span className="sy-s">{group && `${group} · `}{hits}</span>
       </Link>
     </li>
   );
@@ -60,7 +66,7 @@ function ParkedRow({ n, m }: { n: SystemNode; m: Model }) {
 }
 
 const OLD_DAYS = 14; // a finding no script measures again keeps its old date; past this it may no longer be true
-const SHOW = 5;
+const NAMES = 3;
 
 function ChangeRow({ c, m }: { c: SystemChange; m: Model }) {
   const group = m.groups.find((g) => g.id === c.group)?.name_he;
@@ -76,22 +82,49 @@ function ChangeRow({ c, m }: { c: SystemChange; m: Model }) {
   return <li className="sy-row">{m.N[c.id] ? <Link className="sy-link" to={itemHref(c.id)}>{text}</Link> : text}</li>;
 }
 
+/** What waits for the owner, first in line and with the page's one strong button. */
+function Waiting({ map, m }: { map: SystemMap; m: Model }) {
+  if (qCount(map) === undefined) return null; // the map does not carry the questions
+  const qs = openQs(map), q = qs[0];
+  return (
+    <section aria-label="מחכה לך">
+      <h2 className="sy-sec sy-first">מחכה לך</h2>
+      {q ? (
+        <div className="mg-panel sy-wait">
+          <p className="sy-t"><Bidi t={qConsequence(q, m)} /></p>
+          {q.default_he && <p className="sy-s">ההצעה: <Bidi t={q.default_he} /></p>}
+          <Link className="mg-btn mg-btn-cta" to="/m/system/decide">להחליט</Link>
+          {qs.length > 1 && <p className="sy-s">ועוד {qs.length === 2 ? "החלטה אחת" : <><bdi>{qs.length - 1}</bdi> החלטות</>} אחריה.</p>}
+        </div>
+      ) : <p className="mg-panel sy-wait sy-s">אין כרגע החלטה שמחכה לך.</p>}
+    </section>
+  );
+}
+
 function Changes({ map, m }: { map: SystemMap; m: Model }) {
   if (!map.changes) return null; // a map from before the history existed
-  const all = map.changes, since = map._meta?.changes_since;
+  const all = map.changes, day = dayChanges(all, m), since = map._meta?.changes_since;
   const span = since && daysBetween(since, m.gen) < 14 ? `מאז ${when(since, m.gen)}` : "ב־14 הימים האחרונים";
   return (
     <>
-      <h2 className="sy-sec">מה השתנה {all.length > 0 && <span className="sy-n"><bdi>{all.length}</bdi> {span}</span>}</h2>
-      <ul className="mg-panel sy-rows" aria-label="מה השתנה">
-        {all.length ? all.slice(0, SHOW).map((c, i) => <ChangeRow key={i} c={c} m={m} />) : <li className="sy-row">לא נרשם שינוי {span}.</li>}
+      <h2 className="sy-sec">מה השתנה מאתמול</h2>
+      <ul className="mg-panel sy-rows sy-dots" aria-label="מה השתנה מאתמול">
+        {day.length ? day.map((d) => (
+          <li key={d.t} className="sy-row">
+            <Dot k={d.k} w="" />
+            <span className="sy-t">{d.t}</span>
+            <span className="sy-s"><Bidi t={`${d.names.slice(0, NAMES).join(" · ")}${d.names.length > NAMES ? ` · ועוד\u00a0${d.names.length - NAMES}` : ""}`} /></span>
+          </li>
+        )) : <li className="sy-row sy-plain">שום דבר לא השתנה.</li>}
+        {all.length > 0 && (
+          <li className="sy-row sy-plain sy-infold">
+            <details className="sy-fold">
+              <summary>כל השינויים <span className="sy-n"><bdi>{all.length}</bdi>, {span}</span></summary>
+              <ul className="sy-rows" aria-label="כל השינויים">{all.map((c, i) => <ChangeRow key={i} c={c} m={m} />)}</ul>
+            </details>
+          </li>
+        )}
       </ul>
-      {all.length > SHOW && (
-        <details className="mg-panel sy-fold">
-          <summary>עוד <bdi>{all.length - SHOW}</bdi> שינויים</summary>
-          <ul className="sy-rows">{all.slice(SHOW).map((c, i) => <ChangeRow key={i} c={c} m={m} />)}</ul>
-        </details>
-      )}
     </>
   );
 }
@@ -100,33 +133,34 @@ function Changes({ map, m }: { map: SystemMap; m: Model }) {
 function Checks({ ci, m }: { ci?: CiCard; m: Model }) {
   if (!ci) return null; // a map from before the card existed
   return (
-    <>
-      <h2 className="sy-sec">הבדיקות לפני כל עדכון בנקודה שלי</h2>
-      <details className="mg-panel sy-fold" open={ci.status === "down" || ci.status === "unk"}>
-        <summary><St k={ci.status} /> <span className="sy-n">נמדד {when(ci.at, m.gen)}</span></summary>
-        <dl className="sy-kv sy-ci">{ci.rows.map((r) => <div key={r.k}><dt><Bidi t={r.k} /></dt><dd><Bidi t={r.v} /></dd></div>)}</dl>
-      </details>
-    </>
+    <details className="sy-fold" open={ci.status === "down" || ci.status === "unk"}>
+      <summary><span className="sy-t">הבדיקות לפני כל עדכון בנקודה שלי <St k={ci.status} /></span></summary>
+      <dl className="sy-kv sy-ci">{ci.rows.map((r) => <div key={r.k}><dt><Bidi t={r.k} /></dt><dd><Bidi t={r.v} /></dd></div>)}</dl>
+      <p className="sy-s sy-foldend">נמדד {when(ci.at, m.gen)}.</p>
+    </details>
   );
 }
 
 const care = (n: number) => (n === 1 ? "אחד צריך טיפול" : `${n} צריכים טיפול`);
 
-/** The system in plain words: chapters in reading order; each area says what it does, or what is wrong with it. */
-function InWords({ map, m, bad }: { map: SystemMap; m: Model; bad: number }) {
+/** The system by area: each chapter says what is in it, and opens in place to what every area does. Its faults are already listed above. */
+function Areas({ map, m }: { map: SystemMap; m: Model }) {
   return (
-    <div className="sy-words">
-      <h2 className="sy-sec">המערכת במילים פשוטות</h2>
-      <p className="sy-s sy-lede"><bdi>{m.groups.length}</bdi> תחומים. {bad ? <>{care(bad)}, ובשאר אין תקלה ידועה.</> : "אין תקלה ידועה באף אחד מהם."}{m.groups.some((g) => g.about) && <> <span className="sy-nb">לחיצה על תחום מראה למי הוא נחוץ ומה קורה אם הוא נעצר.</span></>}</p>
+    <>
+      <h2 className="sy-sec">המערכת לפי תחומים</h2>
       <div className="mg-panel sy-folds">
         {chapters(m, map).map((c) => (
-          <details key={c.id} className="sy-fold" open={c.bad > 0}>
-            <summary>{c.t} {c.bad ? <span className="sy-st sy-st-care">{care(c.bad)}</span> : <span className="sy-n"><bdi>{c.groups.length}</bdi></span>}</summary>
+          <details key={c.id} className="sy-fold sy-area">
+            <summary>
+              <Dot k={c.k} />
+              <span className="sy-t">{c.t}{c.bad > 0 && <> <span className={`sy-st-w sy-st-${c.k}`}>{care(c.bad)}</span></>}</span>
+              <span className="sy-s"><Bidi t={c.groups.map(({ g }) => g.name_he).join(", ")} /></span>
+            </summary>
             <ul className="sy-rows">
               {c.groups.map(({ g, s }) => (
                 <li key={g.id} className="sy-row">
                   <Link className="sy-link sy-go" to={`/m/system/all?g=${encodeURIComponent(g.id)}`}>
-                    <span className="sy-t"><St k={s.k} /> {g.name_he}</span>
+                    <span className="sy-t">{g.name_he}{s.k !== "ok" && <> <St k={s.k} /></>}</span>
                     <span className="sy-s"><Bidi t={g.about?.does || g.purpose_he || ""} /></span>
                     {s.p.length > 0 && <span className="sy-s"><Bidi t={s.p.map((n) => `${title(n)}: ${consequence(n, m) || "לא עובד"}`).join("; ")} /></span>}
                   </Link>
@@ -136,7 +170,7 @@ function InWords({ map, m, bad }: { map: SystemMap; m: Model; bad: number }) {
           </details>
         ))}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -171,10 +205,22 @@ export function MgmtSystemPage() {
   const x = useMemo(() => (m && map.data ? buildServices(m, map.data.edges) : null), [m, map.data]);
   const h = useMemo(() => (m ? homeLists(m) : null), [m]);
   const unv = x ? x.links.filter((l) => !l.ok).length : 0;
+  const top = x && h ? headline(x, h.probs.length) : null;
+  const broken = m && h && x && h.probs.length > 0 && (
+    <>
+      <h2 className="sy-sec">מה צריך טיפול <span className="sy-n"><bdi>{h.probs.length}</bdi></span></h2>
+      <ul className="mg-panel sy-rows sy-dots" aria-label="מה צריך טיפול">{h.probs.map((n) => <ProbRow key={n.id} n={n} m={m} x={x} />)}</ul>
+    </>
+  );
 
   return (
     <>
-      <SystemHead gen={map.data ? (map.data._meta?.generated_at ?? null) : undefined} nq={qCount(map.data)} />
+      <SystemHead
+        gen={map.data ? (map.data._meta?.generated_at ?? null) : undefined}
+        nq={qCount(map.data)}
+        answer={top && <>{top.k !== "ok" && <Dot k={top.k} />}<Bidi t={top.t} /></>}
+        sub={top && m && <>{top.s && <span className={top.k === "unk" ? "sy-care" : undefined}>{top.s} </span>}<span className="sy-nb">נבדק {when(m.gen, m.gen)}{top.k !== "unk" && ", ושוב בכל שעה"}.</span></>}
+      />
       {!map.loaded && map.error == null && <MgLoading />}
       {map.error != null && (
         <section className="mg-panel">
@@ -182,70 +228,51 @@ export function MgmtSystemPage() {
         </section>
       )}
       {m && h && x && (
-        <div className="sy-home">
+        <div className="sy-home sy-answer">
           <div>
-            <p className="sy-atlas-in">
-              <Link className="mg-btn" to="/m/system/atlas">אטלס המערכת</Link>
-              <span className="sy-s">אותם נתונים במפות, בטבלאות ובתהליכים. המסכים הקיימים נשארים כמו שהם.</span>
-            </p>
-            <h2 className="sy-sec sy-first">מה אפשר לעשות עכשיו</h2>
-            <ul className="mg-panel sy-rows" aria-label="מה אפשר לעשות עכשיו">
-              {OUTCOMES.map((o) => {
-                const s = outcomeStatus(x, o);
-                const un = [s.unkS.length ? `${s.unkS.map((v) => v.t).join(", ")} (שירותים חיצוניים)` : "", s.unvL.length ? (s.unvL.length === 1 ? "קשר אחד שעוד לא אימתנו" : `${s.unvL.length} קשרים שעוד לא אימתנו`) : ""].filter(Boolean);
-                return (
-                  <li key={o.id} className="sy-row">
-                    <Link className="sy-link sy-go" to={`/m/system/map?o=${o.id}`}>
-                      <span className="sy-t"><St k={s.k} /> {o.t}</span>
-                      <span className="sy-s"><Bidi t={s.k === "ok" ? o.ok : `${o.ok}; ${s.probs.map((n) => `${title(n)}: ${consequence(n, m) || "לא עובד"}`).join("; ")}`} /></span>
-                      {un.length > 0 && <span className="sy-u"><Bidi t={`לא נבדק: ${un.join(" · ")}`} /></span>}
+            {top?.k === "down" && broken}
+            <Waiting map={map.data!} m={m} />
+            <Security sec={sec} m={m} />
+            {top?.k !== "down" && broken}
+            <Changes map={map.data!} m={m} />
+          </div>
+          <div>
+            <Areas map={map.data!} m={m} />
+            <h2 className="sy-sec">עוד פרטים</h2>
+            <div className="mg-panel sy-folds">
+              <Checks ci={map.data!.ci} m={m} />
+              {h.parked.length > 0 && (
+                <details className="sy-fold">
+                  <summary>לא רצים, ומחכים לניקוי או להחלטה <span className="sy-n"><bdi>{h.parked.length}</bdi></span></summary>
+                  <ul className="sy-rows">{h.parked.map((n) => <ParkedRow key={n.id} n={n} m={m} />)}</ul>
+                </details>
+              )}
+              <details className="sy-fold">
+                <summary>מה לא נבדק, ומה כבוי</summary>
+                <ul className="sy-rows">
+                  <li className="sy-row">
+                    <Link className="sy-link sy-go" to="/m/system/all?st=unk">
+                      <span className="sy-t"><bdi>{h.unk}</bdi> דברים במצב „לא ידוע”</span>
+                      <span className="sy-s">אין בדיקה שמודדת אותם. זו לא תקלה, אבל גם לא ידוע שהם עובדים.</span>
                     </Link>
                   </li>
-                );
-              })}
-            </ul>
-            <Security sec={sec} m={m} />
-          </div>
-          <div>
-            <h2 className="sy-sec">
-              מה מופרע <span className="sy-n"><bdi>{h.probs.length}</bdi></span>
-            </h2>
-            <ul className="mg-panel sy-rows" aria-label="מה מופרע">
-              {h.probs.length ? h.probs.map((n) => <ProbRow key={n.id} n={n} m={m} x={x} />) : <li className="sy-row">אין כרגע.</li>}
-            </ul>
-            {h.parked.length > 0 && (
-              <details className="mg-panel sy-fold">
-                <summary>
-                  לא רצים, ומחכים לניקוי או להחלטה <span className="sy-n"><bdi>{h.parked.length}</bdi></span>
-                </summary>
-                <ul className="sy-rows">{h.parked.map((n) => <ParkedRow key={n.id} n={n} m={m} />)}</ul>
+                  <li className="sy-row">
+                    <span className="sy-t"><bdi>{unv}</bdi> קשרים במסלולים שעוד לא אימתנו</span>
+                    <span className="sy-s">ידוע מהמוצר שהם קיימים, אבל עוד לא נמצאו בנתונים.</span>
+                  </li>
+                  <li className="sy-row">
+                    <Link className="sy-link sy-go" to="/m/system/all?view=auto&st=off">
+                      <span className="sy-t"><bdi>{h.offAuto}</bdi> משימות אוטומטיות כבויות</span>
+                      <span className="sy-s">
+                        {h.offNeeded ? `${h.offNeeded} מהן עדיין מסומנות כנדרשות לדבר פעיל.` : "אף דבר פעיל לא תלוי בהן."} <bdi>{h.offOther}</bdi> דברים נוספים כבויים בכוונה.
+                      </span>
+                    </Link>
+                  </li>
+                </ul>
               </details>
-            )}
-            <Changes map={map.data!} m={m} />
-            <Checks ci={map.data!.ci} m={m} />
-            <h2 className="sy-sec">מה לא נבדק</h2>
-            <ul className="mg-panel sy-rows">
-              <li className="sy-row">
-                <Link className="sy-link" to="/m/system/all?st=unk">
-                  <span className="sy-t"><bdi>{h.unk}</bdi> דברים במצב „לא ידוע”</span>
-                  <span className="sy-s">אין בדיקה שמודדת אותם. זו לא תקלה, אבל גם לא ידוע שהם עובדים.</span>
-                </Link>
-              </li>
-              <li className="sy-row">
-                <span className="sy-t"><bdi>{unv}</bdi> קשרים במפה שעוד לא אימתנו</span>
-                <span className="sy-s">ידוע מהמוצר שהם קיימים, אבל עוד לא נמצאו בנתונים.</span>
-              </li>
-              <li className="sy-row">
-                <Link className="sy-link" to="/m/system/all?view=auto&st=off">
-                  <span className="sy-t"><bdi>{h.offAuto}</bdi> משימות אוטומטיות כבויות</span>
-                  <span className="sy-s">
-                    {h.offNeeded ? `${h.offNeeded} מהן עדיין מסומנות כנדרשות לדבר פעיל.` : "אף דבר פעיל לא תלוי בהן."} <bdi>{h.offOther}</bdi> דברים נוספים כבויים בכוונה.
-                  </span>
-                </Link>
-              </li>
-            </ul>
+              <Link className="sy-link sy-go sy-foldlink" to="/m/system/atlas"><span className="sy-t">אטלס המערכת</span><span className="sy-s">אותם נתונים במפות, בטבלאות ובתהליכים</span></Link>
+            </div>
           </div>
-          <InWords map={map.data!} m={m} bad={h.badGroups} />
         </div>
       )}
     </>

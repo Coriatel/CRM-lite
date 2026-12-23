@@ -1,4 +1,4 @@
-import type { SystemMap, SystemNode } from "./systemApi";
+import type { SystemChange, SystemMap, SystemNode } from "./systemApi";
 
 // The same reading of the map as the approved mockup (v4d), so the built screens say the same things.
 export type StatusK = "ok" | "care" | "down" | "maint" | "off" | "priv" | "unk";
@@ -84,7 +84,8 @@ export function chapters(m: Model, map: SystemMap) {
   const list = [...(map.chapters || []), ...(rest.length ? [{ id: "rest", title_he: told.size ? "תחומים נוספים" : "כל התחומים", groups: rest }] : [])];
   return list.map((c) => {
     const groups = c.groups.map((id) => m.groups.find((g) => g.id === id)).filter((g): g is Group => !!g).map((g) => ({ g, s: groupStatus(g, m) }));
-    return { id: c.id, t: c.title_he, groups, bad: groups.filter((x) => x.s.k !== "ok").length };
+    const ks = groups.map((x) => x.s.k);
+    return { id: c.id, t: c.title_he, groups, k: ks.includes("down") ? "down" as const : ks.includes("care") ? "care" as const : "ok" as const, bad: groups.reduce((n, x) => n + Math.max(x.s.p.length, x.s.k === "ok" ? 0 : 1), 0) };
   });
 }
 
@@ -92,6 +93,41 @@ export function chapters(m: Model, map: SystemMap) {
 export const stateWord = (state: string | null | undefined) => nodeStatus({ id: "", kind: "", name: "", state: state ?? undefined }).k;
 
 export const daysBetween = (from: string | null | undefined, to: string | null) => (from ? Math.floor((+new Date(to || Date.now()) - +new Date(from)) / 864e5) : 0);
+
+const SAID: [string, StatusK, string, string][] = [
+  ["broke", "down", "הפסיק לעבוד", "הפסיקו לעבוד"],
+  ["back", "ok", "חזר לעבוד", "חזרו לעבוד"],
+  ["off", "off", "כבה או נכבה", "כבו או נכבו"],
+  ["on", "ok", "הופעל", "הופעלו"],
+  ["added", "ok", "נוסף למערכת", "נוספו למערכת"],
+  ["gone", "off", "ירד מהמערכת", "ירדו מהמערכת"],
+  ["unk", "unk", "כבר לא נמדד", "כבר לא נמדדים"],
+];
+/** The last day in a few lines: the net change of each component (what came and went, or broke and was repaired, is not news), grouped by what happened. */
+export function dayChanges(all: SystemChange[], m: Model): { k: StatusK; t: string; names: string[] }[] {
+  const from = +new Date(m.gen || Date.now()) - 864e5;
+  const by = new Map<string, SystemChange[]>();
+  for (const c of all) if (+new Date(c.at) >= from) by.set(c.id, [c, ...(by.get(c.id) || [])]); // the list is newest first
+  const out: Record<string, SystemChange[]> = {};
+  for (const cs of by.values()) {
+    const a = cs[0], z = cs[cs.length - 1], n = m.N[z.id], was = stateWord(a.from), is = stateWord(z.to);
+    let g: string | null;
+    if (!n && /^קונטיינר בתחום/.test(String(z.title_he))) continue; // a passing container no one described: only in the full list
+    if (z.kind === "gone") g = a.kind === "added" ? null : "gone";
+    else if (a.kind === "added") g = "added";
+    else if (a.from === z.to || (was === is && was !== "down")) g = null;
+    else if (is === "down") g = n && isProblem(n) ? "broke" : "off"; // stopped and nobody needs it: not a fault
+    else if (is === "ok") g = was === "off" || was === "priv" ? "on" : "back";
+    else g = is === "off" || is === "priv" ? "off" : "unk";
+    if (g) (out[g] ||= []).push(z);
+  }
+  const name = (c: SystemChange) => (m.N[c.id] ? title(m.N[c.id]) : String(c.title_he || c.name || c.id).replace(/\s*\(.*$/, ""));
+  const vague = (s: string) => /^קונטיינר בתחום/.test(s); // no one wrote what it is: named last
+  return SAID.filter(([g]) => out[g]).map(([g, k, one, many]) => {
+    const names = out[g].map(name).sort((p, q) => +vague(p) - +vague(q));
+    return { k, t: names.length === 1 ? `דבר אחד ${one}` : `${names.length} דברים ${many}`, names };
+  });
+}
 
 const TZ = "Asia/Jerusalem";
 const fD = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });
