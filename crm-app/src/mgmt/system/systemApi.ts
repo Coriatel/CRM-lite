@@ -14,8 +14,12 @@ export interface SystemNode {
   group?: string;
   [k: string]: unknown;
 }
+/** One line of "what changed", written by the map builder (truth_v6.changes); newest first, 14 days back. */
+export interface SystemChange { at: string; id: string; title_he?: string; name?: string; group?: string; kind: "state" | "added" | "gone"; from?: string | null; to?: string | null }
 export interface SystemMap {
-  _meta: { generated_at?: string; [k: string]: unknown };
+  _meta: { generated_at?: string; changes_since?: string; [k: string]: unknown };
+  changes?: SystemChange[];
+  chapters?: { id: string; title_he: string; groups: string[] }[];
   nodes: SystemNode[];
   edges: { from: string; to: string; rel: string }[];
   groups: unknown;

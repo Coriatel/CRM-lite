@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useLoad } from "../useLoad";
 import { MgLoading, MgNotice } from "../MgState";
 import { getSystem, type SystemMap, type SystemNode } from "./systemApi";
-import { buildModel, consequence, isAuto, lastGood, nodeStatus, title, when, type Model } from "./model";
+import { buildModel, consequence, groupStatus, isAuto, lastGood, nodeStatus, title, when, type Group, type Model } from "./model";
 import { builtBy, COL, COLS, dupTitles, FILTERS, lastRunTxt, maintBy, matches, purpose, rowsFor, schedTxt, verdTxt, VIEWS, WHOSE, type FDef, type Filter } from "./inventory";
 import { itemHref, SystemHead } from "./SystemHead";
 import { qCount } from "./questions";
@@ -102,6 +102,24 @@ function Card({ n, m, dup }: { n: SystemNode; m: Model; dup: Set<string> }) {
   );
 }
 
+/** The chosen area in plain words, above its list. */
+function AreaAbout({ g, m }: { g: Group; m: Model }) {
+  const a = g.about, st = groupStatus(g, m);
+  if (!a) return null;
+  return (
+    <section aria-label={`על התחום ${g.name_he}`}>
+      <h2 className="sy-sec sy-first">{g.name_he}{a.url && <a className="sy-end" href={a.url} target="_blank" rel="noreferrer">לפתוח את האתר</a>}</h2>
+      <dl className="mg-panel sy-kv sy-ikv sy-about">
+        <div><dt>מה זה עושה</dt><dd><Bidi t={a.does} /></dd></div>
+        <div><dt>למי</dt><dd><Bidi t={a.who} /></dd></div>
+        <div><dt>אם זה נעצר</dt><dd><Bidi t={a.if_stops} /></dd></div>
+        <div><dt>מצב עכשיו</dt><dd><St k={st.k} />{st.p.length > 0 && <span className="sy-ev"><Bidi t={st.p.map((n) => `${title(n)}: ${consequence(n, m) || "לא עובד"}`).join("; ")} /></span>}</dd></div>
+      </dl>
+      <h2 className="sy-sec">מה יש בתחום הזה</h2>
+    </section>
+  );
+}
+
 export function MgmtSystemAll() {
   const map = useLoad<SystemMap>(() => getSystem("map"), []);
   const m = useMemo(() => (map.data ? buildModel(map.data) : null), [map.data]);
@@ -135,6 +153,7 @@ export function MgmtSystemAll() {
     if (o && o.join() !== defCols.join()) next.set("cols", o.join(",")); else next.delete("cols");
     setSp(next, { replace: true });
   };
+  const area = f.g && m ? m.groups.find((g) => g.id === f.g) : undefined;
   const nActive = FILTERS.filter((F) => f[F.k]).length;
   const clear = () => set({ st: "", z: "", g: "", lane: "", vis: "", verd: "", kind: "", who: "", q: "" });
   const shown = r ? (all || table ? r.rows : r.rows.slice(0, LIMIT)) : [];
@@ -150,6 +169,7 @@ export function MgmtSystemAll() {
       )}
       {m && r && (
         <>
+          {area && <AreaAbout g={area} m={m} />}
           <div className="sy-views sy-d" role="group" aria-label="תצוגות שמורות">
             {VIEWS.map((v) => (
               <button key={v.id} type="button" className="sy-pbtn" aria-pressed={view.id === v.id} onClick={() => set({ view: v.id, sort: "" })}>

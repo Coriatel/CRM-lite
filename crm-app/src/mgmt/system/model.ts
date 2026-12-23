@@ -4,7 +4,9 @@ import type { SystemMap, SystemNode } from "./systemApi";
 export type StatusK = "ok" | "care" | "down" | "maint" | "off" | "priv" | "unk";
 export const W: Record<StatusK, string> = { ok: "עובד", care: "עובד, צריך טיפול", down: "לא עובד עכשיו", maint: "תחזוקה", off: "כבוי בכוונה", priv: "פרטי בכוונה", unk: "לא ידוע" };
 
-export interface Group { id: string; name_he: string; purpose_he?: string; node_ids?: string[]; component_ids?: string[] }
+/** What an area does, for whom, and what happens when it stops, in plain Hebrew (about_he.py in the map builder). */
+export interface About { does: string; who: string; if_stops: string; url?: string | null }
+export interface Group { id: string; name_he: string; purpose_he?: string; node_ids?: string[]; component_ids?: string[]; about?: About }
 export interface Model { nodes: SystemNode[]; N: Record<string, SystemNode>; groups: Group[]; inbound: Record<string, string[]>; gen: string | null; lanes: Record<string, string> }
 
 // Owner decision 12.11: the accounting addresses are private on purpose, not failing.
@@ -41,6 +43,7 @@ export function title(n: SystemNode): string {
 
 export function consequence(n: SystemNode, m: Model): string {
   const s = n.state;
+  if (n.reason_he) return String(n.reason_he); // the map builder knows the exact reason; the lines below are only a guess from the state
   if (s === "failing") return n.kind === "site" ? "לא נפתח" : `הריצה האחרונה נכשלה${n.last_run_at ? ` (${when(n.last_run_at as string, m.gen)})` : ""}`;
   if (s === "not running") return n.verdict === "needed" ? "לא רץ, ומישהו צריך אותו" : "לא רץ";
   if (s === "stale") return "מופעל, אבל כמעט לא רץ";
@@ -67,10 +70,23 @@ export function homeLists(m: Model) {
   const offAuto = m.nodes.filter((n) => nodeStatus(n).k === "off" && isAuto(n));
   const offNeeded = offAuto.filter((n) => (m.inbound[n.id] || []).some((f) => m.N[f]?.state === "works")).length;
   const offOther = m.nodes.filter((n) => nodeStatus(n).k === "off").length - offAuto.length;
-  const groups = m.groups.map((g) => ({ g, s: groupStatus(g, m) }));
-  const bad = groups.filter((x) => x.s.k !== "ok");
-  return { probs, parked, unk, offAuto: offAuto.length, offNeeded, offOther, groups: [...bad, ...groups.filter((x) => x.s.k === "ok")], badGroups: bad.length };
+  const badGroups = m.groups.filter((g) => groupStatus(g, m).k !== "ok").length;
+  return { probs, parked, unk, offAuto: offAuto.length, offNeeded, offOther, badGroups };
 }
+
+/** The areas as a story: chapters in reading order, each with its areas and how they are. An older map has no chapters: one list. */
+export function chapters(m: Model, map: SystemMap) {
+  const list = map.chapters?.length ? map.chapters : [{ id: "all", title_he: "כל התחומים", groups: m.groups.map((g) => g.id) }];
+  return list.map((c) => {
+    const groups = c.groups.map((id) => m.groups.find((g) => g.id === id)).filter((g): g is Group => !!g).map((g) => ({ g, s: groupStatus(g, m) }));
+    return { id: c.id, t: c.title_he, groups, bad: groups.filter((x) => x.s.k !== "ok").length };
+  });
+}
+
+/** The word for a raw state of the map, for a row about a component that may no longer be in it. */
+export const stateWord = (state: string | null | undefined) => nodeStatus({ id: "", kind: "", name: "", state: state ?? undefined }).k;
+
+export const daysBetween = (from: string | null | undefined, to: string | null) => (from ? Math.floor((+new Date(to || Date.now()) - +new Date(from)) / 864e5) : 0);
 
 const TZ = "Asia/Jerusalem";
 const fD = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });

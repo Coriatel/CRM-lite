@@ -106,8 +106,73 @@ describe("System page (home)", () => {
     await screen.findByText(/לא רצים, ומחכים לניקוי או להחלטה/);
     const body = document.body.textContent || "";
     expect(body).toContain("תהליך ישן");
-    expect(body).toMatch(/2\s*תחומים:\s*1\s*עובדים,\s*1\s*צריכים טיפול/);
+    expect(body).toMatch(/2\s*תחומים:\s*1\s*עובדים,\s*אחד צריך טיפול/);
     expect(body).toMatch(/1\s*דברים במצב „לא ידוע”/);
+  });
+  it("says what changed, newest first: what it was, when, and where; a removed thing is not a link", async () => {
+    const m = map(), now = m._meta.generated_at;
+    const row = (id: string, x: object) => ({ at: now, id, title_he: id, group: "g2", kind: "state", from: "works", to: "failing", ...x });
+    api.map = { ...m, changes: [row("b", { title_he: "אתר שנופל" }), row("new", { kind: "added", title_he: "כלי חדש", from: null, to: "works" }), row("old", { kind: "gone", title_he: "כלי ישן", to: null }), row("a", {}), row("c", {}), row("d", { title_he: "השישי" })] };
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    const rows = Array.from((await screen.findByRole("list", { name: "מה השתנה" })).querySelectorAll("li"));
+    expect(rows).toHaveLength(5);
+    expect(rows[0].textContent).toMatch(/לא עובד.*אתר שנופל.*קודם: עובד.*היום.*תחום עם תקלה/);
+    expect(rows[0].querySelector("a")?.getAttribute("href")).toBe(itemHref("b"));
+    expect(rows[1].textContent).toContain("נוסף למערכת");
+    expect(rows[2].textContent).toContain("ירד מהמערכת");
+    expect(rows[2].querySelector("a")).toBeNull();
+    expect(screen.getByText(/^עוד/).textContent).toMatch(/עוד\s*1\s*שינויים/);
+  });
+  it("no change is said with its period, and a map from before the history says nothing", async () => {
+    const m = map();
+    api.map = { ...m, _meta: { ...m._meta, changes_since: m._meta.generated_at }, changes: [] };
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    expect((await screen.findByRole("list", { name: "מה השתנה" })).textContent).toMatch(/לא נרשם שינוי מאז היום/);
+    cleanup();
+    api.map = map();
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    await screen.findByRole("list", { name: "מה מופרע" });
+    expect(screen.queryByRole("list", { name: "מה השתנה" })).toBeNull();
+  });
+  it("describes the system in chapters: what each area does, and how many need care", async () => {
+    const m = map();
+    (m.groups[0] as Record<string, unknown>).about = { does: "מגיש את השיעורים", who: "לומדים", if_stops: "אין שיעור" };
+    api.map = { ...m, chapters: [{ id: "x", title_he: "מה שהלומדים פוגשים", groups: ["g1"] }, { id: "y", title_he: "מאחורי הקלעים", groups: ["g2", "missing"] }] };
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    const one = (await screen.findByText("מה שהלומדים פוגשים")).closest("details")!;
+    expect(one.textContent).toContain("מגיש את השיעורים");
+    expect(one.querySelector("a")?.getAttribute("href")).toBe("/m/system/all?g=g1");
+    const two = screen.getByText("מאחורי הקלעים").closest("details")!;
+    expect(two.querySelector("summary")?.textContent).toContain("אחד צריך טיפול");
+    expect(two.querySelectorAll("li")).toHaveLength(1);
+    expect(two.textContent).toContain("אתר שנופל: לא נפתח");
+  });
+  it("the map's own reason beats a guess from the state", async () => {
+    const m = map();
+    (m.nodes[1] as Record<string, unknown>).reason_he = "הכתובת לא נמצאת";
+    api.map = m;
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    const text = (await screen.findByRole("list", { name: "מה מופרע" })).textContent || "";
+    expect(text).toContain("הכתובת לא נמצאת");
+    expect(text).not.toContain("לא נפתח");
+  });
+  it("an old security scan says that it is old", async () => {
+    api.map = map();
+    const at = (days: number) => new Date(Date.now() - days * 864e5).toISOString();
+    const findings = [{ id: "f1", severity: "high", what_he: "דלת פתוחה" }];
+    api.sec = { generated_at: at(27), findings };
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    expect(await screen.findByText(/הבדיקה הזאת ישנה/)).toBeTruthy();
+    cleanup();
+    api.sec = { generated_at: at(2), findings };
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    await screen.findByText(/נמדד/);
+    expect(screen.queryByText(/הבדיקה הזאת ישנה/)).toBeNull();
+    cleanup();
+    api.sec = { generated_at: at(27), findings: findings.map((f) => ({ ...f, checked_at: at(0) })) };
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    await screen.findByText(/נמדד/);
+    expect(screen.queryByText(/הבדיקה הזאת ישנה/)).toBeNull();
   });
   it("says what can be done now: an outcome is not fine while a part of its chain is broken", async () => {
     const m = map();
