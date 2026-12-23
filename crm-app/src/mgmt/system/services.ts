@@ -1,31 +1,35 @@
 import type { SystemNode } from "./systemApi";
-import { groupStatus, isOld, isProblem, nodeStatus, title, type Model } from "./model";
+import { groupStatus, isAuto, isOld, isProblem, nodeStatus, title, type Model } from "./model";
 
 // The curated service map of the approved mockup (v4d): named services backed by real records (ids) or a whole domain (g),
 // the links between them, and the four outcomes the owner cares about. A link counts as verified only when the map has an edge.
-export interface Svc { id: string; o: string; t: string; s: string; ids?: string[]; g?: string; ext?: 1 }
+// `crit` = the parts without which the outcome itself stops, by each part's own card ("if it stops"). Only they decide the headline.
+export interface Svc { id: string; o: string; t: string; s: string; ids?: string[]; g?: string; ext?: 1; crit?: string[] }
 export interface Link { a: string; b: string; l: string; ty: "f" | "u" | "n" | "x"; ok: boolean }
-export interface Outcome { id: string; t: string; ok: string; r: string; stop: string; key: string[] }
+export interface Outcome { id: string; t: string; ok: string; r: string; stop: string }
 
 export const SVC: Svc[] = [
   { id: "rec", o: "lesson", t: "הקלטות השיעורים", s: "Google Drive: שם נשמרת כל הקלטה", ids: ["ext:google-drive"], ext: 1 },
   { id: "pipe", o: "lesson", t: "מסלול השיעור", s: "לוקח הקלטה חדשה ומעביר אותה בשלבים", ids: ["windmill:flow:f/media_pipeline/lesson_pipeline_v2", "windmill:schedule:f/media_pipeline/schedule_drive_poller"] },
   { id: "stt", o: "lesson", t: "תמלול", s: "הופך את הדיבור בשיעור לטקסט", g: "lessons-transcription" },
   { id: "sum", o: "lesson", t: "סיכומים", s: "כותב ובודק סיכום לכל שיעור", g: "lesson-summaries" },
-  { id: "lib", o: "lesson", t: "ספריית אתערותא", s: "המאגר של כל השיעורים", g: "itaruta-library" },
-  { id: "nek", o: "lesson", t: "נקודה שלי", s: "האתר שבו הלומדים לומדים", g: "nekuda" },
-  { id: "vid", o: "lesson", t: "Vimeo ו־YouTube", s: "מנגנים את הווידאו של השיעורים", ids: ["ext:vimeo", "ext:youtube"], ext: 1 },
+  { id: "lib", o: "lesson", t: "ספריית אתערותא", s: "המאגר של כל השיעורים", g: "itaruta-library",
+    crit: ["site:itaruta.merkazneshama.co.il", "sys-unit:transcriptor-api", "container:yafutsu-db", "user-unit:itaruta-library-docker"] },
+  { id: "nek", o: "lesson", t: "נקודה שלי", s: "האתר שבו הלומדים לומדים", g: "nekuda",
+    crit: ["site:nekuda.merkazneshama.co.il", "sys-unit:nekuda-edge", "sys-unit:nekuda-bff", "container:nekuda-production-directus-1", "container:nekuda-production-postgres-1"] },
+  { id: "vid", o: "lesson", t: "Vimeo ו־YouTube", s: "מנגנים את הווידאו של השיעורים", ids: ["ext:vimeo", "ext:youtube"], ext: 1, crit: ["ext:vimeo"] },
   { id: "mon", o: "owner", t: "ניטור ובריאות", s: "בודק כל הזמן שהמערכת עובדת", g: "monitoring" },
-  { id: "rep", o: "owner", t: "דיווחים אליך", s: "בוקר, שבוע ותקלות", g: "owner-reports" },
-  { id: "tg", o: "owner", t: "טלגרם", s: "ערוץ ההתראות אליך", ids: ["ext:telegram"], ext: 1 },
-  { id: "wa", o: "owner", t: "וואטסאפ", s: "הודעות אליך ולקבוצות", ids: ["ext:whatsapp"], ext: 1 },
-  { id: "nai", o: "ai", t: "נשמה AI", s: "הסוכן שעונה על שאלות", ids: ["site:agent.konena.com", "container:agent-shim-owui-v1"] },
+  { id: "rep", o: "owner", t: "דיווחים אליך", s: "בוקר, שבוע ותקלות", g: "owner-reports", crit: ["sys-unit:mn-os-health-notify"] },
+  { id: "tg", o: "owner", t: "טלגרם", s: "ערוץ ההתראות אליך", ids: ["ext:telegram"], ext: 1, crit: ["ext:telegram"] },
+  { id: "wa", o: "owner", t: "וואטסאפ", s: "הודעות אליך ולקבוצות", ids: ["ext:whatsapp", "container:wa-bridge"], ext: 1, crit: ["container:wa-bridge"] },
+  { id: "nai", o: "ai", t: "נשמה AI", s: "הסוכן שעונה על שאלות", ids: ["site:agent.konena.com", "container:agent-shim-owui-v1", "sys-unit:nai-shim", "sys-unit:nai-owui"],
+    crit: ["site:agent.konena.com", "container:agent-shim-owui-v1", "sys-unit:nai-shim", "sys-unit:nai-owui"] },
   { id: "may", o: "ai", t: "מעיינותיך", s: "מאגר המקורות שהסוכן מחפש בו", ids: ["sys-unit:mayenotecha-api", "container:mayenotecha-db"] },
-  { id: "claude", o: "ai", t: "Claude", s: "מודל השפה שכותב ועונה", ids: ["ext:anthropic"], ext: 1 },
-  { id: "give", o: "donation", t: "עמוד התרומה", s: "שם תורמים, גם מתוך נקודה שלי", ids: ["site:give.merkazneshama.co.il", "user-unit:donations"] },
-  { id: "tak", o: "donation", t: "תקבול", s: "חברת הסליקה שגובה את התשלום", ids: ["ext:takbull"], ext: 1 },
-  { id: "hook", o: "donation", t: "קליטת התשלום", s: "תהליך אוטומטי שרושם כל תשלום", ids: ["n8n:takbul-webhook-001", "n8n:takbul-newinvoice-001"] },
-  { id: "crm", o: "donation", t: "רשימת התורמים (CRM)", s: "אנשי הקשר, התורמים והקבלות", ids: ["container:hycrm-directus"] },
+  { id: "claude", o: "ai", t: "Claude", s: "מודל השפה שכותב ועונה", ids: ["ext:anthropic"], ext: 1, crit: ["ext:anthropic"] },
+  { id: "give", o: "donation", t: "עמוד התרומה", s: "שם תורמים, גם מתוך נקודה שלי", ids: ["site:give.merkazneshama.co.il", "user-unit:donations"], crit: ["site:give.merkazneshama.co.il", "user-unit:donations"] },
+  { id: "tak", o: "donation", t: "תקבול", s: "חברת הסליקה שגובה את התשלום", ids: ["ext:takbull"], ext: 1, crit: ["ext:takbull"] },
+  { id: "hook", o: "donation", t: "קליטת התשלום", s: "תהליך אוטומטי שרושם כל תשלום", ids: ["n8n:takbul-webhook-001", "n8n:takbul-newinvoice-001"], crit: ["n8n:takbul-webhook-001"] },
+  { id: "crm", o: "donation", t: "רשימת התורמים (CRM)", s: "אנשי הקשר, התורמים והקבלות", ids: ["container:hycrm-directus", "container:hycrm-directus-db"], crit: ["container:hycrm-directus", "container:hycrm-directus-db"] },
   { id: "books", o: "donation", t: "הנהלת החשבונות", s: "הספרים של העמותה", ids: ["container:heshbonot"] },
 ];
 const LINK_DEFS: [string, string, string, Link["ty"]][] = [
@@ -36,10 +40,10 @@ const LINK_DEFS: [string, string, string, Link["ty"]][] = [
   ["hook", "crm", "רושם קבלה ב", "f"], ["crm", "books", "מעביר לספרים", "f"],
 ];
 export const OUTCOMES: Outcome[] = [
-  { id: "lesson", t: "השיעור מגיע ללומדים", ok: "השיעורים זמינים ללומדים", r: "שיעור", stop: "השיעורים לא מגיעים ללומדים כרגיל", key: ["lib", "nek", "vid"] },
-  { id: "donation", t: "תרומה הופכת להכנסה", ok: "אפשר לתרום, והתשלום נרשם", r: "תרומה", stop: "יש תקלה במסלול התרומות", key: ["give", "tak", "hook", "crm"] },
-  { id: "ai", t: "שאלה מקבלת תשובה", ok: "נשמה AI עונה על שאלות", r: "שאלה", stop: "נשמה AI לא עונה כרגיל", key: ["nai", "claude"] },
-  { id: "owner", t: "תקלה מגיעה אליך", ok: "התראות ודיווחים מגיעים אליך", r: "תקלה", stop: "ההתראות לא מגיעות אליך כרגיל", key: ["rep", "tg"] },
+  { id: "lesson", t: "השיעור מגיע ללומדים", ok: "השיעורים זמינים ללומדים", r: "שיעור", stop: "השיעורים לא מגיעים ללומדים כרגיל" },
+  { id: "donation", t: "תרומה הופכת להכנסה", ok: "אפשר לתרום, והתשלום נרשם", r: "תרומה", stop: "יש תקלה במסלול התרומות" },
+  { id: "ai", t: "שאלה מקבלת תשובה", ok: "נשמה AI עונה על שאלות", r: "שאלה", stop: "נשמה AI לא עונה כרגיל" },
+  { id: "owner", t: "תקלה מגיעה אליך", ok: "התראות ודיווחים מגיעים אליך", r: "תקלה", stop: "ההתראות לא מגיעות אליך כרגיל" },
 ];
 // The same services told as a route, in the order things really happen (approved sketch 2, 23.12).
 export interface Stop { id: string; t: string; s: string }
@@ -92,7 +96,13 @@ export function svcStatus(x: Services, s: Svc): { k: "ok" | "care" | "down" | "u
   const g = s.g && x.m.groups.find((gr) => gr.id === s.g);
   const ns = [...x.sets[s.id]].map((i) => x.m.N[i]);
   const p = ns.filter(isProblem);
-  if (p.length) return g ? groupStatus(g, x.m) : { k: "down", p }; // a named part is the service itself: without it the service does not work
+  if (s.crit) { // one critical part decides: stopped = the service does not work, missing or not measured = not known, whatever the others say
+    const cs = s.crit.map((i) => x.m.N[i]), ks = cs.map((n) => (n ? nodeStatus(n).k : "unk"));
+    if (ks.includes("down")) return { k: "down", p: [...new Set([...cs.filter((_, i) => ks[i] === "down"), ...p])] };
+    if (ks.includes("unk")) return { k: "unk", p };
+    return { k: p.length ? "care" : "ok", p };
+  }
+  if (p.length) return g ? groupStatus(g, x.m) : { k: p.every(isAuto) ? "care" : "down", p }; // a failed run of an automatic step is not a stopped station
   return ns.some((n) => nodeStatus(n).k === "ok") ? { k: "ok", p: [] } : { k: "unk", p: [] };
 }
 
@@ -125,11 +135,11 @@ export const outcomesOf = (x: Services, id: string): Outcome[] => [...new Set([S
 export function outcomeStatus(x: Services, o: Outcome) {
   const ss = SVC.filter((s) => s.o === o.id).map((s) => ({ s, st: svcStatus(x, s) }));
   const down = ss.filter((z) => z.st.k === "down"), care = ss.filter((z) => z.st.k === "care");
-  const isKey = (z: { s: Svc }) => o.key.includes(z.s.id), unk = ss.filter((z) => z.st.k === "unk");
-  const k: "ok" | "care" | "down" | "unk" = down.some(isKey) ? "down" : unk.some(isKey) ? "unk" : down.length || care.length ? "care" : "ok";
+  const isKey = (z: { s: Svc }) => !!z.s.crit, unk = ss.filter((z) => z.st.k === "unk");
+  const k: "ok" | "care" | "down" | "unk" = down.some(isKey) ? "down" : unk.some(isKey) ? "unk" : down.length || care.length || unk.some((z) => z.st.p.length) ? "care" : "ok";
   return {
     k,
-    probs: [...down, ...care].flatMap((z) => z.st.p),
+    probs: [...down, ...care, ...unk].flatMap((z) => z.st.p),
     unkS: unk.map((z) => z.s),
     unkKey: unk.filter(isKey).map((z) => z.s),
     unvL: x.links.filter((l) => !l.ok && (SV[l.a].o === o.id || SV[l.b].o === o.id)),

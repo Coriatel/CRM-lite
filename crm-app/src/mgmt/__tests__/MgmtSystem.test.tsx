@@ -30,7 +30,7 @@ import { MgmtSystemDecide } from "../system/MgmtSystemDecide";
 import { matches, openAt } from "../system/inventory";
 import type { SystemNode } from "../system/systemApi";
 import { itemHref } from "../system/SystemHead";
-import { STOPS, SV, SVC } from "../system/services";
+import { buildServices, headline, OUTCOMES, STOPS, SV, SVC } from "../system/services";
 import { buildModel, dayChanges, groupStatus, nodeStatus, title, W } from "../system/model";
 
 afterEach(() => {
@@ -215,11 +215,11 @@ describe("System page (home)", () => {
   // A map in which every named service and every area of the four routes was measured as working.
   const whole = () => {
     const m = map();
-    const ids = SVC.flatMap((s) => s.ids || (s.g ? [`svc:${s.g}`] : []));
+    const ids = [...new Set(SVC.flatMap((s) => [...(s.ids || []), ...(s.crit || []), ...(s.g ? [`svc:${s.g}`] : [])]))];
     return {
       ...m,
       nodes: [...m.nodes, ...ids.map((id) => node(id, { kind: id.split(":")[0] === "site" ? "site" : "service", state: "works", title_he: `חלק ${id}` }))],
-      groups: [...m.groups, ...SVC.filter((s) => s.g).map((s) => ({ id: s.g!, name_he: s.t, node_ids: [`svc:${s.g}`, `job:${s.g}`] }))],
+      groups: [...m.groups, ...SVC.filter((s) => s.g).map((s) => ({ id: s.g!, name_he: s.t, node_ids: [`svc:${s.g}`, `job:${s.g}`, ...(s.crit || [])] }))],
     };
   };
   const home = (x: object) => { cleanup(); api.map = x; render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>); };
@@ -243,16 +243,17 @@ describe("System page (home)", () => {
   it("never says that the system works while a service of a route failed or was not measured", async () => {
     const m = whole(), fine = m.nodes.filter((n) => n.id !== "b");
     const withState = (id: string, state: string) => ({ ...m, nodes: fine.map((n) => (n.id === id ? { ...n, state } : n)) });
-    const lines: [string, string][] = [
-      ["user-unit:donations", "יש תקלה במסלול התרומות"], ["n8n:takbul-webhook-001", "יש תקלה במסלול התרומות"], ["container:hycrm-directus", "יש תקלה במסלול התרומות"],
-      ["container:agent-shim-owui-v1", "נשמה AI לא עונה כרגיל"], ["ext:anthropic", "נשמה AI לא עונה כרגיל"],
-      ["svc:nekuda", "השיעורים לא מגיעים ללומדים כרגיל"], ["ext:vimeo", "השיעורים לא מגיעים ללומדים כרגיל"], ["ext:telegram", "ההתראות לא מגיעות אליך כרגיל"],
-    ];
-    for (const [id, say] of lines) {
-      home(withState(id, "failing"));
-      await waitFor(async () => expect(await h1()).toBe(say));
+    const says = (nodes: unknown[]) => { const model = buildModel({ ...m, nodes } as never); return headline(buildServices(model, []), 0).t; };
+    const crit = OUTCOMES.flatMap((o) => SVC.filter((s) => s.o === o.id).flatMap((s) => s.crit || []).map((id) => [id, o.stop] as const));
+    expect(crit.length).toBeGreaterThan(20);
+    for (const [id, stop] of crit) { // every critical part by itself, while all the others work
+      expect([id, says(withState(id, "failing").nodes)]).toEqual([id, stop]);
+      expect([id, says(withState(id, "unknown").nodes)]).toEqual([id, "לא ידוע אם הכול עובד"]);
+      expect([id, says(fine.filter((n) => n.id !== id))]).toEqual([id, "לא ידוע אם הכול עובד"]);
+      expect([id, says(withState(id, "maintenance").nodes)]).toEqual([id, "המערכת עובדת"]);
     }
-    for (const id of ["ext:takbull", "svc:nekuda"]) {
+    for (const id of ["svc:nekuda", "svc:itaruta-library", "ext:youtube", "n8n:takbul-newinvoice-001"]) expect([id, says(withState(id, "failing").nodes)]).toEqual([id, "המערכת עובדת"]); // needs care, and stops nobody
+    for (const id of ["ext:takbull", "sys-unit:nekuda-bff"]) {
       home(withState(id, "unknown"));
       await waitFor(async () => expect(await h1()).toBe("לא ידוע אם הכול עובד"));
       expect(document.body.textContent).toContain("אין כרגע תוצאת בדיקה של");

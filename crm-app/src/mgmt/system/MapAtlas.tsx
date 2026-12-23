@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { SystemNode } from "./systemApi";
-import { consequence, groupStatus, isProblem, nodeStatus, title, whose, type Group, type Model, type StatusK } from "./model";
+import { consequence, groupStatus, isProblem, nodeStatus, saidNow, title, whose, type Group, type Model, type StatusK } from "./model";
 import { KSHORT } from "./inventory";
 import { OC, OUTCOMES, SV, SVC, type Services, type Svc } from "./services";
 import { itemHref } from "./SystemHead";
@@ -32,7 +32,7 @@ export const zNodes = (m: Model, z: Zone) => m.nodes.filter((n) => ZG[n.group ||
 export const needsLook = (ns: SystemNode[]) => [...ns.filter(isProblem), ...ns.filter((n) => n.state === "not running" && !isProblem(n))];
 export function scopeStatus(m: Model, G: Record<string, Group>, gs: string[]) {
   const st = gs.filter((g) => G[g]).map((g) => groupStatus(G[g], m));
-  return { k: st.reduce<"ok" | "care" | "down" | "unk">((a, s) => (SRANK[s.k] > SRANK[a] ? s.k : a), "ok"), p: st.flatMap((s) => s.p) };
+  return { k: saidNow(st.reduce<"ok" | "care" | "down" | "unk">((a, s) => (SRANK[s.k] > SRANK[a] ? s.k : a), "ok"), m), p: st.flatMap((s) => s.p) };
 }
 const stWord = (s: { k: string; p: unknown[] }) => (s.k === "ok" ? "עובד" : s.k === "unk" ? "לא ידוע" : s.p.length === 1 ? "תקלה אחת" : `${s.p.length} תקלות`);
 export const SPill = ({ s }: { s: { k: string; p: unknown[] } }) => <span className={`sy-spill sy-sp-${s.k}`}>{stWord(s)}</span>;

@@ -71,3 +71,8 @@ Blurry-eyes check: one big line, then one card, then short lists with dots on on
 - The changes compare with what is true now, and an intentional stop is called "הופסק בכוונה".
 - A question with no plain title is shown as the question itself, with its reason.
 - Phone tabs are shorter ("מצב", "הכול"), so all five and the badge fit at 360.
+
+### After the second review (2026-12-23)
+- Each outcome names its critical parts (`crit` in `services.ts`), chosen by each part's own "if it stops". Only they decide the headline: one stopped = the outcome is down; one missing or unmeasured = "לא ידוע אם הכול עובד". Any other failure needs care and does not raise the alarm.
+- A failed run of an automatic step does not mark the next stations as waiting.
+- From an old scan the atlas, the full list and the checks card do not say "עובד" either.

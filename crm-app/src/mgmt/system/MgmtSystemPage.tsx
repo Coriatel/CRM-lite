@@ -135,7 +135,7 @@ function Checks({ ci, m }: { ci?: CiCard; m: Model }) {
   if (!ci) return null; // a map from before the card existed
   return (
     <details className="sy-fold" open={ci.status === "down" || ci.status === "unk"}>
-      <summary><span className="sy-t">הבדיקות לפני כל עדכון בנקודה שלי <St k={ci.status} /></span></summary>
+      <summary><span className="sy-t">הבדיקות לפני כל עדכון בנקודה שלי <St k={saidNow(ci.status, m)} /></span></summary>
       <dl className="sy-kv sy-ci">{ci.rows.map((r) => <div key={r.k}><dt><Bidi t={r.k} /></dt><dd><Bidi t={r.v} /></dd></div>)}</dl>
       <p className="sy-s sy-foldend">נמדד {when(ci.at, m.gen)}.</p>
     </details>

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useLoad } from "../useLoad";
 import { MgLoading, MgNotice } from "../MgState";
 import { getSystem, type SystemMap, type SystemNode } from "./systemApi";
-import { buildModel, consequence, groupStatus, isAuto, lastGood, nodeStatus, title, when, type Group, type Model } from "./model";
+import { buildModel, consequence, groupStatus, isAuto, lastGood, nodeStatus, saidNow, title, when, type Group, type Model } from "./model";
 import { builtBy, COL, COLS, dupTitles, FILTERS, lastRunTxt, maintBy, matches, purpose, rowsFor, schedTxt, verdTxt, VIEWS, WHOSE, type FDef, type Filter } from "./inventory";
 import { itemHref, SystemHead } from "./SystemHead";
 import { qCount } from "./questions";
@@ -88,7 +88,7 @@ function Card({ n, m, dup }: { n: SystemNode; m: Model; dup: Set<string> }) {
           <span className="sy-chev" aria-hidden="true">⌄</span>
           <DupName n={n} dup={dup} />
           {purpose(n) && <span className="sy-s sy-wide"><Bidi t={purpose(n)} /></span>}
-          <span className="sy-stl"><St k={nodeStatus(n).k} />{consequence(n, m) && <span className="sy-s"><Bidi t={consequence(n, m)} /></span>}</span>
+          <span className="sy-stl"><St k={saidNow(nodeStatus(n).k, m)} />{consequence(n, m) && <span className="sy-s"><Bidi t={consequence(n, m)} /></span>}</span>
           <span className="sy-s sy-wide">נבדק {when(n.last_checked as string, m.gen)}{good && good !== n.last_checked ? ` · עבר בהצלחה ${when(good, m.gen)}` : ""}</span>
         </summary>
         <dl className="sy-kv">
@@ -113,7 +113,7 @@ function AreaAbout({ g, m }: { g: Group; m: Model }) {
       <h2 className="sy-sec sy-first">{g.name_he}{a.url && /^https?:/.test(a.url) && <a className="sy-end" href={a.url} target="_blank" rel="noreferrer">לפתוח את האתר</a>}</h2>
       <dl className="mg-panel sy-kv sy-ikv sy-about">
         {rows.map(([k, t]) => <div key={k}><dt>{k}</dt><dd><Bidi t={t} /></dd></div>)}
-        <div><dt>מצב עכשיו</dt><dd><St k={st.k} />{st.p.length > 0 && <span className="sy-ev"><Bidi t={st.p.map((n) => `${title(n)}: ${consequence(n, m) || "לא עובד"}`).join("; ")} /></span>}{blind > 0 && <span className="sy-ev"><bdi>{blind}</bdi> מתוך <bdi>{parts.length}</bdi> החלקים כאן לא נבדקו.</span>}</dd></div>
+        <div><dt>מצב עכשיו</dt><dd><St k={saidNow(st.k, m)} />{st.p.length > 0 && <span className="sy-ev"><Bidi t={st.p.map((n) => `${title(n)}: ${consequence(n, m) || "לא עובד"}`).join("; ")} /></span>}{blind > 0 && <span className="sy-ev"><bdi>{blind}</bdi> מתוך <bdi>{parts.length}</bdi> החלקים כאן לא נבדקו.</span>}</dd></div>
       </dl>
       <h2 className="sy-sec">מה יש בתחום הזה</h2>
     </section>
