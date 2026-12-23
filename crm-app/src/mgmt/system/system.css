@@ -96,11 +96,13 @@ a.sy-link:hover .sy-t, a.sy-link:focus-visible .sy-t { color: var(--blue-deep); 
 .sy-tbl .sy-c0 a { color: var(--blue-deep); text-decoration: underline; text-underline-offset: 3px; }
 .sy-back { display: inline-flex; align-items: center; gap: 4px; min-block-size: 44px; border: 0; background: none; padding: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--blue-deep); cursor: pointer; }
 .sy-ihead { display: grid; gap: 4px; margin-block-end: 4px; }
-.sy-ihead h1 { font-size: 22px; font-weight: 600; line-height: 1.25; margin: 0; }
+.sy-ihead h1 { font-size: 22px; font-weight: 600; line-height: 1.25; margin: 0; text-wrap: balance; }
 .sy-lead { font-size: 15px; margin: 0; }
 .sy-ikv { padding-inline: 16px; }
 .sy-ikv > div { grid-template-columns: 8.5rem minmax(0, 1fr); padding-block: 8px; font-size: 14px; border-block-start: 1px solid var(--line); }
 .sy-ikv > div:first-child { border-block-start: 0; }
+.sy-card { max-inline-size: 46rem; }
+@media (max-width: 40rem) { .sy-card > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 .sy-about > div { grid-template-columns: 5.5rem minmax(0, 1fr); }
 .sy-ev { display: block; font-size: 13px; color: var(--ink-soft); }
 .sy-unk { color: var(--sy-unk); }
