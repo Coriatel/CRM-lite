@@ -4,7 +4,7 @@ import { MgLoading, MgNotice } from "../MgState";
 import { Link } from "react-router-dom";
 import { itemHref, SystemHead } from "./SystemHead";
 import { qCount } from "./questions";
-import { getSystem, type SystemChange, type SystemMap, type SystemNode } from "./systemApi";
+import { getSystem, type CiCard, type SystemChange, type SystemMap, type SystemNode } from "./systemApi";
 import { buildModel, chapters, consequence, daysBetween, homeLists, isProblem, lastGood, nodeStatus, stateWord, title, when, whose, W, type Model, type StatusK } from "./model";
 import { buildServices, OUTCOMES, outcomeStatus, outcomesOf, svcOf, type Services } from "./services";
 import "./system.css";
@@ -92,6 +92,20 @@ function Changes({ map, m }: { map: SystemMap; m: Model }) {
           <ul className="sy-rows">{all.slice(SHOW).map((c, i) => <ChangeRow key={i} c={c} m={m} />)}</ul>
         </details>
       )}
+    </>
+  );
+}
+
+/** The checks before every change: one line when all is well, open by itself when something is stuck. */
+function Checks({ ci, m }: { ci?: CiCard; m: Model }) {
+  if (!ci) return null; // a map from before the card existed
+  return (
+    <>
+      <h2 className="sy-sec">הבדיקות לפני כל עדכון בנקודה שלי</h2>
+      <details className="mg-panel sy-fold" open={ci.status === "down" || ci.status === "unk"}>
+        <summary><St k={ci.status} /> <span className="sy-n">נמדד {when(ci.at, m.gen)}</span></summary>
+        <dl className="sy-kv sy-ci">{ci.rows.map((r) => <div key={r.k}><dt><Bidi t={r.k} /></dt><dd><Bidi t={r.v} /></dd></div>)}</dl>
+      </details>
     </>
   );
 }
@@ -208,6 +222,7 @@ export function MgmtSystemPage() {
               </details>
             )}
             <Changes map={map.data!} m={m} />
+            <Checks ci={map.data!.ci} m={m} />
             <h2 className="sy-sec">מה לא נבדק</h2>
             <ul className="mg-panel sy-rows">
               <li className="sy-row">

@@ -29,3 +29,14 @@ RULES.md check:
 9. Lines break at sentences: PASS for the note and the hint; long reasons wrap freely.
 
 Blurry-eyes check: four green dots under one heading, then one outlined card (urgent), then quiet lists.
+
+## Addition 2026-12-23: "הבדיקות לפני כל עדכון בנקודה שלי"
+
+skill: ui-design-thinking
+1. What it is: a status line, not a tool. It answers "can fixes get in, and if not, why". No button.
+2. Seen first: the state word. Closed while things move; open by itself only when stuck or not measured.
+3. Structure: the page's own heading + one fold (`sy-fold`) + label/value rows (`sy-kv`). No new colour, size or frame.
+4. Order: what is stuck, usual time, the week, now, minutes left, what needs care and whether he has to act.
+5. Place: after "מה השתנה", before "מה לא נבדק": it is about change, and it is not a fault of a site.
+6. All words come from the map builder (`ci_card.py`), so wording changes need no site deploy.
+States drawn at 360 / 390 / 430 / 1280: needs care closed, needs care open, stuck. An old map without the field shows nothing (tested).

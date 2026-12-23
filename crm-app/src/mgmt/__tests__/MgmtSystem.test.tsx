@@ -136,6 +136,22 @@ describe("System page (home)", () => {
     await screen.findByRole("list", { name: "מה מופרע" });
     expect(screen.queryByRole("list", { name: "מה השתנה" })).toBeNull();
   });
+  it("shows the checks card in the map's own words: folded while things move, open when stuck, absent on an old map", async () => {
+    const m = map(), at = m._meta.generated_at, rows = [{ k: "זמן רגיל", v: "17 דקות משליחת שינוי ועד אישור" }];
+    const fold = async (status?: string) => {
+      cleanup();
+      api.map = status ? { ...m, ci: { at, status, rows } } : m;
+      render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+      await screen.findByRole("list", { name: "מה מופרע" });
+      return screen.queryByText("הבדיקות לפני כל עדכון בנקודה שלי")?.nextElementSibling as HTMLDetailsElement | undefined;
+    };
+    const care = await fold("care");
+    expect(care?.open).toBe(false);
+    expect(care?.querySelector("summary")?.textContent).toMatch(/עובד, צריך טיפול.*נמדד היום/);
+    expect(care?.querySelector("dl")?.textContent).toBe("זמן רגיל17 דקות משליחת שינוי ועד אישור");
+    expect((await fold("down"))?.open).toBe(true);
+    expect(await fold()).toBeUndefined();
+  });
   it("describes the system in chapters: what each area does, and how many need care", async () => {
     const m = map();
     (m.groups[0] as Record<string, unknown>).about = { does: "מגיש את השיעורים", who: "לומדים", if_stops: "אין שיעור" };
