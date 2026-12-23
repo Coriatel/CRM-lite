@@ -32,6 +32,7 @@ export function SystemHead({ gen, nq }: { gen: string | null | undefined; nq?: n
             {nq > 0 && <span className="mg-badge" aria-label={`${nq} פתוחות`}><bdi>{nq}</bdi></span>}
           </NavLink>
         )}
+        <NavLink to="/m/system/storage">אחסון</NavLink>
       </nav>
     </>
   );

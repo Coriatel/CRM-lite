@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { createHandler, FILES } from "./systemapi.mjs";
+import { createHandler, FILES, STORAGE } from "./systemapi.mjs";
 
 // Synthetic throughout: a fake Directus and a tiny fake snapshot.
 const OWNER = "owner@example.test";
@@ -28,6 +28,8 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "sysapi-"));
   mkdirSync(join(dir, "current"));
   for (const [k, f] of Object.entries(FILES)) writeFileSync(join(dir, "current", f), JSON.stringify({ which: k }));
+  mkdirSync(join(dir, "storage"));
+  writeFileSync(join(dir, STORAGE), JSON.stringify({ which: "storage", disks: [], _walks: { root: ["cache"] } }));
   writeFileSync(join(dir, "current", "published_at"), "2026-11-26T12:00:00Z\n");
   calls = [];
   server = createServer(createHandler({ dataDir: dir, directusUrl: "http://directus.test", ownerEmails: [OWNER], fetchImpl: fakeDirectus(calls) }));
@@ -38,7 +40,7 @@ afterAll(() => { server.close(); rmSync(dir, { recursive: true, force: true }); 
 
 describe("system-panel-api", () => {
   it("401 without a token, and the files are never sent", async () => {
-    for (const p of ["/api/system/ok", "/api/system/map", "/api/system/security", "/api/system/nope"]) {
+    for (const p of ["/api/system/ok", "/api/system/map", "/api/system/security", "/api/system/storage", "/api/system/nope"]) {
       const r = await get(p);
       expect(r.status).toBe(401);
       expect(r.buf.toString()).not.toContain("which");
@@ -48,7 +50,7 @@ describe("system-panel-api", () => {
     expect((await get("/api/system/map", { token: "expired-token" })).status).toBe(401);
   });
   it("403 for a logged-in user who is not the owner", async () => {
-    for (const p of ["/api/system/ok", "/api/system/map", "/api/system/permissions", "/api/system/security"]) {
+    for (const p of ["/api/system/ok", "/api/system/map", "/api/system/permissions", "/api/system/security", "/api/system/storage"]) {
       const r = await get(p, { token: "other-token" });
       expect(r.status).toBe(403);
       expect(r.buf.toString()).not.toContain("which");
@@ -61,6 +63,11 @@ describe("system-panel-api", () => {
       expect(r.json()).toEqual({ which: k });
       expect(r.headers.get("cache-control")).toContain("no-store");
     }
+  });
+  it("storage: the owner gets the measurement without the scanner's cache", async () => {
+    const r = await get("/api/system/storage", { token: "owner-token" });
+    expect(r.status).toBe(200);
+    expect(r.json()).toEqual({ which: "storage", disks: [] });
   });
   it("ok answers with the publish time", async () => {
     const r = await get("/api/system/ok", { token: "owner-token" });
