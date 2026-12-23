@@ -2,7 +2,9 @@
 .mg { --sy-ok: #667654; --sy-ok-t: #4f5c40; --sy-care: #c98a1a; --sy-care-t: #8a5300; --sy-down: #b3261e; --sy-down-t: #a3261d; --sy-unk: #6b7a86; --sy-off: #8a96a0; }
 .sy-home { display: grid; gap: 4px 24px; }
 @media (min-width: 56rem) { .sy-home { grid-template-columns: 1fr 1fr; align-items: start; } }
-.sy-sec { display: flex; align-items: baseline; gap: 8px; font-size: 18px; font-weight: 600; margin-block: 18px 8px; }
+.sy-sec { display: flex; align-items: baseline; gap: 8px; font-size: 18px; font-weight: 600; }
+/* .mg before the class: the shell resets every h2 and p to margin 0, and a bare class loses to it */
+.mg .sy-sec { margin-block: 18px 8px; }
 .sy-n { font-size: 14px; color: var(--ink-soft); font-weight: 500; }
 .sy-rows { list-style: none; margin: 0; padding-block: 2px; }
 .mg-panel.sy-rows { padding-inline: 16px; }
@@ -22,18 +24,21 @@
 .sy-tag { font-size: 13px; font-weight: 600; color: var(--ink-soft); white-space: nowrap; }
 .sy-tag.sy-person { color: var(--blue-deep); }
 .sy-sec.sy-first { margin-block-start: 8px; }
+@media (min-width: 56rem) { .sy-home > div:nth-child(2) > .sy-sec:first-child { margin-block-start: 8px; } }
 .sy-u { font-size: 13px; color: var(--ink-soft); }
-.sy-after { margin-block-start: 6px; }
+.mg .sy-after { margin-block-start: 6px; }
 .sy-note { font-size: 13px; color: var(--ink-soft); border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; margin-block-start: 12px; }
 .sy-alert { border-color: rgba(179, 38, 30, 0.45); }
 .sy-sev { font-size: 13px; font-weight: 700; color: var(--sy-down-t); white-space: nowrap; }
 .sy-needs { font-size: 13px; font-weight: 700; color: var(--blue-deep); white-space: nowrap; }
 details.sy-fold { margin-block-start: 8px; }
-details.sy-fold.sy-gap { margin-block-start: 22px; }
 details.sy-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; min-block-size: 48px; font-weight: 600; }
 details.sy-fold > summary::-webkit-details-marker { display: none; }
 details.sy-fold > summary::after { content: "⌄"; margin-inline-start: auto; color: var(--ink-soft); }
 details.sy-fold[open] > summary::after { transform: rotate(180deg); }
+
+.sy-nb { display: inline-block; }
+@media (min-width: 56rem) { .sy-words { grid-column: 1 / -1; } }
 
 /* Sub-tabs and the inventory list ("כל מה שיש במערכת"), mockup v4d. */
 .sy-m { display: inline; } .sy-d { display: none; }
@@ -96,11 +101,12 @@ a.sy-link:hover .sy-t, a.sy-link:focus-visible .sy-t { color: var(--blue-deep); 
 .sy-ikv { padding-inline: 16px; }
 .sy-ikv > div { grid-template-columns: 8.5rem minmax(0, 1fr); padding-block: 8px; font-size: 14px; border-block-start: 1px solid var(--line); }
 .sy-ikv > div:first-child { border-block-start: 0; }
+.sy-about > div { grid-template-columns: 5.5rem minmax(0, 1fr); }
 .sy-ev { display: block; font-size: 13px; color: var(--ink-soft); }
 .sy-unk { color: var(--sy-unk); }
 .sy-yes { color: var(--sy-ok-t); font-weight: 600; } .sy-no { color: var(--sy-down-t); font-weight: 600; }
 /* Map tab, list form (S7a). */
-.sy-lede { margin-block: 4px 8px; }
+.mg .sy-lede { margin-block: 0 8px; }
 a.sy-go { position: relative; padding-inline-end: 20px; }
 a.sy-go::after { content: "‹"; position: absolute; inset-inline-end: 0; inset-block-start: 50%; translate: 0 -50%; color: var(--ink-soft); }
 .sy-backlink { display: inline-flex; align-items: center; gap: 4px; min-block-size: 44px; font-size: 14px; font-weight: 600; text-decoration: none; color: var(--blue-deep); }

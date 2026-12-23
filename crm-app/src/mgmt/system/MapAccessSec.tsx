@@ -10,7 +10,7 @@ type R = Record<string, unknown>;
 export interface Identity { id: string; label_he: string; owner_label_he?: string; sudo?: string; sudo_expires?: string; authorized_keys?: number; groups?: string[]; counts?: { admin: number; user: number }; devices?: { name: string; note_he?: string }[]; reach_he?: string; sudo_allowed_he?: string[] }
 export interface PermSite { id: string; observed?: string; registry_exposure?: string; disagrees?: boolean; note_he?: string | null }
 export interface Permissions { generated_at?: string; identities: Identity[]; sites: PermSite[]; shared_authority: { id: string; label_he: string; note_he?: string }[] }
-export interface Finding { id: string; severity: "high" | "medium" | "low"; what_he: string; why_it_matters_he?: string; suggested_fix_he?: string; needs_owner?: boolean; evidence?: string; node_id?: string }
+export interface Finding { id: string; severity: "high" | "medium" | "low"; what_he: string; why_it_matters_he?: string; suggested_fix_he?: string; needs_owner?: boolean; evidence?: string; node_id?: string; checked_at?: string }
 export interface Security { generated_at?: string; layers: Record<string, R>; findings: Finding[] }
 
 export const SUDO: Record<string, string> = { full: "שליטה מלאה", ["full_" + "passwordless"]: "שליטה מלאה, בלי סיסמה", limited: "מוגבלת", none: "אין", "n/a": "לא רלוונטי" };
