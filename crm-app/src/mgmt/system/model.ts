@@ -6,6 +6,9 @@ export const W: Record<StatusK, string> = { ok: "עובד", care: "עובד, צ�
 
 /** What an area does, for whom, and what happens when it stops, in plain Hebrew (about_he.py in the map builder). */
 export interface About { does: string; who: string; if_stops: string; url?: string | null }
+/** Why a component exists, for whom and whether it is still needed: written once per component (component_cards.json in the map builder). */
+export interface Card { why_he: string; for_he: string; if_stops_he: string; need: "needed" | "not needed" | "owner"; expect: "on" | "off" | "on demand"; next_he?: string | null; confidence: "high" | "medium" | "low"; evidence?: string[]; at?: string; mismatch?: "runs for nothing" | "should run" | null }
+export const cardOf = (n: SystemNode) => (n.card && typeof n.card === "object" ? (n.card as Card) : null);
 export interface Group { id: string; name_he: string; purpose_he?: string; node_ids?: string[]; component_ids?: string[]; about?: About }
 export interface Model { nodes: SystemNode[]; N: Record<string, SystemNode>; groups: Group[]; inbound: Record<string, string[]>; gen: string | null; lanes: Record<string, string> }
 

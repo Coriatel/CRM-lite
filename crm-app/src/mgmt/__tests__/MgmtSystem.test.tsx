@@ -27,6 +27,7 @@ import { MgmtSystemAll } from "../system/MgmtSystemAll";
 import { MgmtSystemItem } from "../system/MgmtSystemItem";
 import { MgmtSystemMap } from "../system/MgmtSystemMap";
 import { MgmtSystemDecide } from "../system/MgmtSystemDecide";
+import { matches } from "../system/inventory";
 import { itemHref } from "../system/SystemHead";
 import { buildModel, groupStatus, nodeStatus, title, W } from "../system/model";
 
@@ -358,6 +359,17 @@ describe("side-by-side fixes (#236 review)", () => {
   });
 });
 
+describe("needed against running", () => {
+  it("the list filter finds what runs for nothing, what should run and does not, and what has no card", () => {
+    const n = (card?: unknown) => ({ id: "x", kind: "timer", name: "x", state: "works", card }) as never;
+    expect(matches(n({ mismatch: "runs for nothing" }), { card: "nothing" })).toBe(true);
+    expect(matches(n({ mismatch: "should run" }), { card: "stands" })).toBe(true);
+    expect(matches(n({ mismatch: null }), { card: "nothing" })).toBe(false);
+    expect(matches(n(), { card: "none" })).toBe(true);
+    expect(matches(n({ mismatch: null }), { card: "none" })).toBe(false);
+  });
+});
+
 describe("System item sheet", () => {
   const id = "windmill:flow:f/media_pipeline/x";
   const data = () => ({
@@ -441,6 +453,28 @@ describe("System item sheet", () => {
     expect(screen.getByRole("link", { name: /כל מה שיש במערכת/ })).toBeTruthy();
     expect(document.body.textContent).not.toContain("מחכה לך");
     expect(document.body.textContent).not.toContain("מתפרסמות");
+  });
+  it("with a card: why, for whom and whether it is needed come first, and the technical sections are folded", async () => {
+    const d = data();
+    Object.assign(d.nodes[0], { card: { why_he: "שומר עותק של ההקלטות", for_he: "הלומדים", if_stops_he: "לא יהיה עותק", need: "not needed", expect: "off", next_he: "אפשר להסיר אחרי גיבוי", confidence: "low", evidence: ["notes.md:12"], at: "2026-12-23", mismatch: "runs for nothing" } });
+    api.map = d;
+    at(itemHref(id));
+    await screen.findByRole("heading", { level: 2, name: "כרטיס הרכיב" });
+    const card = screen.getByText("למה הוא קיים").closest("dl")!;
+    for (const t of ["שומר עותק של ההקלטות", "הלומדים", "אם מסירים אותו", "לא. כבר אין בו צורך", "ובינתיים הוא עדיין פועל", "אפשר להסיר אחרי גיבוי", "השערה"]) expect(card.textContent).toContain(t);
+    expect(screen.getByRole("heading", { level: 1, name: /מסלול בדיקה/ }).parentElement!.textContent).toContain("כבר אין בו צורך");
+    const fold = screen.getByText("הפרטים הטכניים").closest("details")!;
+    expect(fold.open).toBe(false);
+    expect(fold.textContent).toContain("notes.md:12");
+    expect(card.textContent).not.toContain("notes.md");
+    expect(fold.textContent).not.toContain("מה זה עושה");
+  });
+  it("without a card the page is as before: no card heading, nothing folded", async () => {
+    api.map = data();
+    at(itemHref(id));
+    await screen.findByRole("heading", { level: 1, name: /מסלול בדיקה/ });
+    expect(screen.queryByText("כרטיס הרכיב")).toBeNull();
+    expect(document.querySelector("details")).toBeNull();
   });
   it("an unknown id says so", async () => {
     api.map = data();

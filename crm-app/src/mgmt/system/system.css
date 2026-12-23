@@ -101,6 +101,7 @@ a.sy-link:hover .sy-t, a.sy-link:focus-visible .sy-t { color: var(--blue-deep); 
 .sy-ikv { padding-inline: 16px; }
 .sy-ikv > div { grid-template-columns: 8.5rem minmax(0, 1fr); padding-block: 8px; font-size: 14px; border-block-start: 1px solid var(--line); }
 .sy-ikv > div:first-child { border-block-start: 0; }
+@media (max-width: 40rem) { .sy-card > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 .sy-about > div { grid-template-columns: 5.5rem minmax(0, 1fr); }
 .sy-ev { display: block; font-size: 13px; color: var(--ink-soft); }
 .sy-unk { color: var(--sy-unk); }

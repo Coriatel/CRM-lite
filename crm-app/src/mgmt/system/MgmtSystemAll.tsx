@@ -11,7 +11,7 @@ import { Bidi, St, Val, Whose } from "./MgmtSystemPage";
 import "./system.css";
 
 const LIMIT = 40;
-const FKEYS = ["view", "who", "st", "z", "g", "lane", "vis", "verd", "kind", "q", "sort", "dir"] as const;
+const FKEYS = ["view", "who", "st", "z", "g", "lane", "vis", "verd", "kind", "card", "q", "sort", "dir"] as const;
 // the chosen columns are remembered per view and per screen size (a convenience only: the URL ?cols= wins, and the default is always there)
 const colsKey = (view: string, desk: boolean) => `sy-cols-${view}-${desk ? "d" : "m"}`;
 function savedCols(view: string, desk: boolean): string[] | null {

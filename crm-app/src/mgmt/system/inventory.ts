@@ -1,5 +1,5 @@
 import type { SystemNode } from "./systemApi";
-import { consequence, isAuto, lastGood, nodeStatus, title, when, whose, W, type Model, type StatusK } from "./model";
+import { cardOf, consequence, isAuto, lastGood, nodeStatus, title, when, whose, W, type Model, type StatusK } from "./model";
 import { ZG, ZONES } from "./zones";
 
 // The inventory ("כל מה שיש במערכת") of the approved mockup v4d: saved views, filters, columns, cards.
@@ -89,8 +89,8 @@ export const VIEWS: View[] = [
   { id: "server", l: "השרת", f: (n) => SERVER.includes(n.kind), d: ["name", "purpose", "state", "kind", "whose", "checked"], m: ["name", "state"] },
 ];
 
-export interface Filter { view: string; who: string; st: string; g: string; q: string; sort: string; dir: "asc" | "desc"; z?: string; lane?: string; vis?: string; verd?: string; kind?: string }
-type FKey = "st" | "z" | "g" | "lane" | "vis" | "verd" | "kind";
+export interface Filter { view: string; who: string; st: string; g: string; q: string; sort: string; dir: "asc" | "desc"; z?: string; lane?: string; vis?: string; verd?: string; kind?: string; card?: string }
+type FKey = "st" | "z" | "g" | "lane" | "vis" | "verd" | "kind" | "card";
 export interface FDef { k: FKey; l: string; all: string; opts: (m: Model) => [string, string][]; v: (n: SystemNode) => string | string[] }
 const ST_OPTS: StatusK[] = ["ok", "down", "unk", "off", "priv"];
 const lane1 = (n: SystemNode) => { const l = laneOf(n); return l && l !== "unknown" ? l : "-"; };
@@ -102,6 +102,7 @@ export const FILTERS: FDef[] = [
   { k: "lane", l: "מתוחזק על ידי", all: "כולם", opts: (m) => [...[...new Set(m.nodes.map(lane1).filter((l) => l !== "-"))].map((l): [string, string] => [l, `סשן ${m.lanes[l] || LANE[l] || l}`]), ["-", "לא ידוע"]], v: lane1 },
   { k: "vis", l: "תורם ל", all: "הכול", opts: (m) => [...[...new Set(m.nodes.flatMap(contrib))].map((x): [string, string] => [x, x]), ["-", "לא ידוע"]], v: (n) => (contrib(n).length ? contrib(n) : ["-"]) },
   { k: "verd", l: "החלטה", all: "כל ההחלטות", opts: () => [...Object.entries(VERD), ["decided", "הוחלט"]], v: (n) => (n.decided ? ["decided", String(n.verdict)] : String(n.verdict)) },
+  { k: "card", l: "צריך מול קיים", all: "הכול", opts: () => [["nothing", "רץ, ואין בו צורך"], ["stands", "צריך לפעול, ולא פועל"], ["none", "אין לו כרטיס עדיין"]], v: (n) => { const c = cardOf(n); return !c ? "none" : c.mismatch === "runs for nothing" ? "nothing" : c.mismatch === "should run" ? "stands" : ""; } },
   { k: "kind", l: "סוג", all: "כל הסוגים", opts: (m) => [...new Set(m.nodes.map((n) => KSHORT[n.kind] || n.kind))].map((x) => [x, x]), v: (n) => KSHORT[n.kind] || n.kind },
 ];
 const SO: Record<StatusK, number> = { down: 0, care: 1, unk: 2, ok: 3, maint: 3, priv: 4, off: 5 };
