@@ -1,7 +1,7 @@
 """python3 -I ops/system-panel/disk-map.test.py  (no root, no real disks, temp dir only)"""
 import importlib.machinery, importlib.util, json, os, tempfile, unittest
 here = os.path.dirname(os.path.abspath(__file__))
-os.environ["DISK_MAP_OUT"] = tempfile.mkdtemp()
+os.environ["DISK_MAP_OUT"] = tempfile.mkdtemp(); os.environ["DISK_MAP_MARKS"] = os.path.join(os.environ["DISK_MAP_OUT"], "marks")
 import sys; sys.dont_write_bytecode = True
 ld = importlib.machinery.SourceFileLoader("dm", os.path.join(here, "disk-map"))
 dm = importlib.util.module_from_spec(importlib.util.spec_from_loader("dm", ld)); ld.exec_module(dm)
@@ -57,13 +57,40 @@ class T(unittest.TestCase):
     def test_hourly_report(self):
         now = 1_800_000_000; iso = dm.datetime.fromtimestamp(now - 600).astimezone().isoformat(timespec="seconds")
         doc = {"at": iso, "walked_at": iso, "errors": [], "disks": [
-            {"id": "pool", "name": "P", "pct": 93, "level": "bad", "free": 59*G, "days_left": None, "parts": [{"id": "a", "label": "A", "bytes": 30*G}]},
+            {"id": "pool", "name": "P", "pct": 93, "level": "bad", "free": 59*G, "days_left": None, "kinds": {"use": 30*G}, "parts": [{"id": "a", "label": "A", "bytes": 30*G}]},
             {"id": "external", "name": "E", "pct": 96, "level": "crit", "free": 40*G, "days_left": None, "parts": []}]}
+        for d in doc["disks"]:
+            d["parts"] = dm.annotate(d["parts"], {})
+        doc["picture"] = dm.picture(doc["disks"])
         pts = [(now - 5000, {"walked": True, "free": {"pool": 60*G, "external": 40*G}, "sizes": {"a": 28*G}}), (now - 600, {"walked": True, "free": {}, "sizes": {"a": 30*G}})]
         t = dm.report(doc, pts, now, {"no_staging": True, "data_avail_gib": 34})
-        for want in ("-1.0GB", "A: +2.0GB", "אסורות כרגע", "חסרים 16GB", "לא נשמרת"):
+        for want in ("-1.0GB", "a: +2.0GB", "אסורות כרגע", "חסרים 16GB", "לא נשמרת", "P: 59GB פנויים. צריך לפנות מקום.", "בשימוש 30GB", "נשארו פחות מ־50GB"):
             self.assertIn(want, t)
         t = dm.report({**doc, "walked_at": None}, [], now, {})      # first run, no guard data: said, not guessed
         self.assertIn("אין מדידה קודמת", t); self.assertIn("לא ידוע", t); self.assertNotIn("/data:", t)
+
+    def test_every_part_gets_a_name_a_kind_and_a_line(self):
+        with open(dm.MARKS, "wb") as f:
+            f.write(b"\xff\xfe\n[]\nnull\n")       # an agent's damaged line must not stop the root scan
+        with open(dm.MARKS, "a") as f:
+            f.write("broken\n" + json.dumps({"path": "/data/scratch/cc-tmp/r1", "state": "done", "note": "בדיקות של עדכון 30"}) + "\n"
+                    + json.dumps({"path": "/data/scratch/cc-tmp/r2", "state": "active", "note": "english"}) + "\n")
+        kids = [{"id": f"/data/scratch/cc-tmp/{n}", "bytes": 2*G} for n in ("r1", "r2", "my-venv", "x")]
+        a = dm.annotate([{"id": "/data/scratch/cc-tmp", "bytes": 10*G, "children": kids}, {"id": "/data/nekuda-old", "bytes": G}, {"id": "snap:tank/docker", "bytes": G}], dm.read_marks())
+        self.assertEqual([c["kind"] for c in a[0]["children"]], ["done", "use", "temp", "temp"])
+        self.assertEqual((a[0]["children"][0]["about"], "about" in a[0]["children"][1]), ("בדיקות של עדכון 30", False))
+        self.assertEqual((a[1]["label"], a[1]["kind"], a[2]["kind"]), ("נקודה: old", "use", "backup"))
+        wrap = dm.annotate([{"id": "/home", "bytes": 10*G, "children": [{"id": "/home/devuser", "bytes": 9*G, "children": [{"id": "/home/devuser/chats", "bytes": 5*G}]}]}], {})
+        self.assertEqual([c["id"] for c in wrap[0]["children"]], ["/home/devuser/chats"])
+        self.assertEqual(dm.by_kind(a), {"done": 2*G, "use": 3*G, "temp": 6*G, "backup": G})
+    def test_catalog_is_complete(self):
+        for i, (name, kind, line) in dm.CATALOG.items():
+            self.assertTrue(name and kind in dm.KINDS and len(line) <= 90, i)
+    def test_picture_says_what_grew_and_what_to_do(self):
+        parts = [{"id": "/tmp", "bytes": 30*G, "d1": 5*G, "children": [{"id": "/tmp/a", "bytes": 5*G, "d1": 4*G}]}, {"id": "/home/x.old-1", "bytes": 9*G}]
+        p = dm.picture([{"id": "root", "name": "R", "level": "warn", "free": 14*G, "days_left": 9, "parts": dm.annotate(parts, {})}])
+        self.assertIn("יתמלא בעוד כ־9 ימים", p["state"][0]); self.assertEqual(p["grew"], ["קבצים זמניים בR: גדל ב־5GB ביממה, בעיקר a."])
+        for want in ("9GB של עבודה גמורה", "30GB זמניים", "הכונן החיצוני לא מחובר"):
+            self.assertIn(want, " ".join(p["todo"]))
 
 unittest.main()

@@ -17,4 +17,6 @@ screens: ~/chats/storage-ui-20261222/built/{360,390,430,1280}*.png (real measure
 States: loading, no permission, load failure with retry, old measurement, partial measurement, growth in a day, forecast (only up to 60 days, only after 2 days of history).
 Personal folders on the external disk are one unnamed row; the server never sends their names.
 
+23.12, second round (owner: "תיאור גם בעברית, שיהיה ברור ומובן... מובנת גם לבן אדם שהוא לא טכני"): the page opens with what to do and what grew in a day, in sentences. Every row carries a kind and a plain Hebrew line; each disk says how it splits by kind. The kind is plain text, never a chip. The folded row has no bar. System disk first.
+
 23.12: a disk that is filling up (75-89%) is said quietly ("מתמלא"); only 90% and up asks to make room. Free space is what can really be written, and the system's reserve is one line under the list. Old folder sizes are said separately from old totals.

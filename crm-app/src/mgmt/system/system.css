@@ -330,7 +330,16 @@ body.sy-fs-on { overflow: hidden; }
 .sy-du-grid { display: grid; gap: 18px 24px; margin-block-start: 14px; }
 .sy-du-grid .sy-sec { margin-block: 0 8px; }
 @media (min-width: 56rem) { .sy-du-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
+.sy-du-picture { display: grid; gap: 14px 24px; margin-block: 14px 24px; }
+.sy-du-picture .sy-sec { margin-block: 0 8px; }
+@media (min-width: 56rem) { .sy-du-picture { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
 .sy-du { padding: 12px 16px; }
+.sy-du-lines, .sy-du-kinds { list-style: none; margin: 0; }
+.sy-du-lines li { padding: 8px 0; line-height: 1.45; }
+.sy-du-lines li + li { border-block-start: 1px solid var(--line); }
+.sy-du-picture .sy-du.sy-du-lines { padding: 4px 16px; }
+.sy-du-kinds { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 0; margin-block-start: 8px; font-size: 14px; }
+.sy-du-kinds b { font-weight: 600; }
 .sy-du p { margin: 0; }
 .sy-du-free b { font-size: 26px; font-weight: 700; line-height: 1.15; }
 .sy-du .sy-du-care, .sy-n.sy-du-care { color: var(--sy-care-t); font-weight: 600; }

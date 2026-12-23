@@ -24,31 +24,90 @@ WALK_MAX_AGE = 8 * 3600        # folders are walked hourly 08-22 and once at 03:
 LADDER = [(95, "crit"), (90, "bad"), (75, "warn")]
 # Folders on the external disk that may be named. Anything else there is shown as one unnamed "personal" line.
 EXT_NAMED = re.compile(r"^(backups|mn-home-media|archive-root|data-archive-\d+|pre-repair[\w-]*|restore-test-\d+)$")
-LABELS = {
-    "/home/devuser/chats": "דוחות ושיחות עבודה", "/home/devuser/work": "תיקיות עבודה וקוד",
-    "/home/devuser/.claude": "היסטוריית Claude", "/home/devuser/.codex": "היסטוריית Codex",
-    "/home": "תיקיות המשתמשים", "/usr": "מערכת ההפעלה", "/opt": "תוכנות מותקנות", "/var": "נתוני מערכת ויומנים",
-    "/tmp": "קבצים זמניים", "/data/scratch": "ניסויים וקבצים זמניים", "/data/scratch/music-pilot": "ניסויי מוזיקה",
-    "/data/scratch/cc-tmp": "קבצים זמניים של סוכנים", "/data/scratch/steward-llm": "מודל שפה של NAI",
-    "/data/media": "וידאו ואודיו", "/data/home-devuser": "עבודה, Claude ו־Codex", "/data/repos": "מאגרי קוד",
-    "/data/venvs": "סביבות Python", "/data/archive": "ארכיון",
-    "/mnt/storage/backups": "גיבויים מקומיים", "/mnt/storage/mn-home-media": "חומרי מקור של וידאו ושמע",
-    "/mnt/storage/archive-root": "ארכיון שיחות",
-    "tank/data/services": "שירותים ואתרים", "tank/data/services/nekuda": "נקודה: קבצים", "tank/docker": "Docker",
-    "tank/data/db": "מסדי נתונים", "tank/data/models": "מודלים", "tank/backups": "גיבויי מסדי נתונים",
-    "/data/devuser-codex": "היסטוריית Codex שהועברה", "/data/backups": "גיבויים קודמים", "tank/data/working": "קבצי עבודה",
-    "/etc": "הגדרות המערכת", "/srv": "קבצי שירותים", "/root": "תיקיית מנהל המערכת",
-    "/mnt/storage/data-archive-20261217": "ארכיון מ־17.12", "/mnt/storage/restore-test-20261222": "עותקים מבדיקת שחזור",
-    "/mnt/storage/pre-repair-unique-subset-20261217": "קבצים שנשמרו לפני תיקון הכונן",
-    "tank/data/devuser-backup": "עותק תיקיות העבודה", "tank/incus": "מכונות בדיקה (CI)", "tank/data/stt": "תמלול",
-    "/data/home-devuser/work": "תיקיות עבודה וקוד", "/data/home-devuser/chats": "דוחות ושיחות עבודה",
-    "/data/home-devuser/claude": "היסטוריית Claude", "/data/home-devuser/codex": "Codex", "/data/home-devuser/agy": "Gemini CLI",
-    "/data/media/eshet-chayil-drafts": "טיוטות אשת חיל", "/data/media/yt-to-vimeo": "העברה מיוטיוב לווימאו",
-    "/data/media/audio-enhance-lab": "ניסויי ניקוי קול", "/data/media/workshops-older-yt": "סדנאות ישנות מיוטיוב",
-    "/data/media/stt-staging": "הכנה לתמלול", "/data/scratch/music-studio": "אולפן מוזיקה",
-    "tank/data": "התיקייה /data", "tank/data/db/mayenotecha": "מעינותיך", "tank/data/services/mayenotecha": "מעינותיך",
-    "tank/data/services/whatsapp": "וואטסאפ", "/data/srv-homes": "משתמשים מהשרת הקודם",
+# What a part is, in words for a person who is not technical. id -> (name, kind, one line: what it is and why it is here).
+# A part without an entry takes its parent's kind and a name from PARENT / PREFIX below.
+KINDS = {"use": "בשימוש", "system": "מערכת", "backup": "גיבויים", "done": "גמור ובארכיון", "temp": "זמני", "own": "אישי"}
+CATALOG = {
+    # system disk
+    "/home": ("תיקיות המשתמשים", "use", "כל מה שנמצא עדיין בדיסק המערכת מהעבודה השוטפת"),
+    "/home/devuser": ("העבודה שלך", "use", "דוחות, קוד וכלים. עבודה שלא נגעו בה עוברת לדיסק הגדול"),
+    "/home/devuser/chats": ("דוחות ושיחות עבודה", "use", "דוחות, תמונות וסרטונים שהסוכנים הכינו לך"),
+    "/home/devuser/work": ("תיקיות עבודה וקוד", "use", "הפרויקטים שעובדים עליהם עכשיו"),
+    "/home/devuser/.local": ("תוכנות של הסוכנים", "system", "Claude, כלים ונתוני עזר שלהם"),
+    "/home/devuser/.cache": ("זיכרון מהיר של תוכנות", "temp", "נבנה מחדש לבד כשצריך"),
+    "/home/devuser/.npm": ("חבילות קוד שהורדו", "temp", "יורדות שוב לבד כשצריך"),
+    "/home/devuser/tools": ("כלים שבנינו", "use", "כלי שמע, צילומי מסך והורדות"),
+    "/home/devuser/backups": ("גיבויים מהשרת הקודם", "backup", "מאוקטובר, מזמן המעבר לשרת הזה"),
+    "/home/devuser/d1-staging": ("הכנות למעבר שרת", "done", "קבצי ביניים ישנים"),
+    "swap": ("זיכרון עזר של המערכת", "system", "מגן מפני קריסה כשהזיכרון מתמלא. לא נוגעים"),
+    "/usr": ("מערכת ההפעלה", "system", "Ubuntu והתוכנות שלה"), "/opt": ("תוכנות מותקנות", "system", "השירותים שרצים על השרת"),
+    "/var": ("נתוני מערכת ויומנים", "system", "רישום של מה שקרה בשרת, ונתונים של שירותים"),
+    "/var/cache": ("זיכרון מהיר של המערכת", "temp", "בעיקר רשימות של הגיבוי, נבנה מחדש לבד"),
+    "/var/log": ("יומני המערכת", "system", "נמחקים לבד כשהם מתיישנים"), "/var/lib": ("נתונים של שירותים", "system", ""),
+    "/tmp": ("קבצים זמניים", "temp", "שאריות של בדיקות וריצות. מתנקה לפי גיל"),
+    "/etc": ("הגדרות המערכת", "system", "הגדרות וגיבויים קטנים של נקודה"), "/etc/nekuda": ("הגדרות וגיבויים של נקודה", "backup", "עותקים שנשמרו לפני כל עדכון"),
+    "/srv": ("הכספת והאתרים הישנים", "system", "המסמכים של המערכת"), "/root": ("תיקיית מנהל המערכת", "system", ""),
+    # big disk, folders
+    "/data/scratch": ("ניסויים וקבצים זמניים", "temp", "מקום העבודה של הסוכנים. כאן מצטבר הכי מהר"),
+    "/data/scratch/music-pilot": ("ניסויי מוזיקה", "use", "הסבבים של ההפקה המוזיקלית והמודלים שלהם"),
+    "/data/scratch/music-pilot/ace": ("מודל המוזיקה ACE", "temp", "המודל והקבצים שהוא הוריד"),
+    "/data/scratch/music-pilot/real": ("הקלטות כלים אמיתיים", "use", ""),
+    "/data/scratch/music-studio": ("אולפן מוזיקה", "use", "דגימות של פסנתר, גיטרה וצ׳לו"),
+    "/data/scratch/cc-tmp": ("קבצי ביניים של סוכנים", "temp", "בדיקות, צילומים וגרסאות ניסיון. הישנים עוברים לכונן החיצוני"),
+    "/data/scratch/cc-tmp/claude-1000": ("קבצי ביניים של שיחות Claude", "temp", "לכל שיחה יש תיקייה זמנית משלה"),
+    "/data/scratch/cc-tmp/tmpdir": ("שאריות של בדיקות", "temp", ""),
+    "/data/scratch/steward-llm": ("מודל השפה של נשמה AI", "use", "השירות משתמש בו. לא נוגעים"),
+    "/data/media": ("וידאו ואודיו", "use", "חומרי גלם וסרטונים בעבודה"),
+    "/data/media/eshet-chayil-drafts": ("סרטי אשת חיל", "done", "קבצי המקור והטיוטות. הגמורים עוברים לכונן החיצוני"),
+    "/data/media/yt-to-vimeo": ("העברה מיוטיוב לווימאו", "use", "סרטונים שיורדים מיוטיוב כדי לעלות לווימאו, פעם בשבוע"),
+    "/data/media/audio-enhance-lab": ("ניסויי ניקוי קול", "use", "כלים והקלטות לניקוי הקול של הרב"),
+    "/data/media/audio-enhance-lab/cache": ("מודלים שהורדו לניקוי קול", "temp", "יורדים שוב לבד כשצריך"),
+    "/data/media/workshops-older-yt": ("סדנאות ישנות מיוטיוב", "use", "המקור והגרסה שעלתה לווימאו"),
+    "/data/media/stt-staging": ("סרטונים שהורדו לתמלול", "done", "עותקים של מה שנמצא בווימאו"),
+    "/data/home-devuser": ("העבודה שלך בדיסק הגדול", "use", "מה שהועבר לכאן מדיסק המערכת"),
+    "/data/home-devuser/work": ("תיקיות עבודה וקוד", "use", "פרויקטים שהועברו מדיסק המערכת"),
+    "/data/home-devuser/chats": ("דוחות ושיחות עבודה", "use", "דוחות שהועברו מדיסק המערכת"),
+    "/data/home-devuser/claude": ("היסטוריית Claude", "use", "השיחות שלך עם Claude"),
+    "/data/home-devuser/codex": ("Codex", "use", "התוכנה והשיחות שלה"), "/data/home-devuser/agy": ("Gemini", "use", "התוכנה והשיחות שלה"),
+    "/data/devuser-codex": ("שיחות Codex קודמות", "done", "היסטוריה ותמונות שנוצרו. השיחות שמורות גם בדרייב"),
+    "/data/devuser-codex/sessions": ("שיחות", "done", ""), "/data/devuser-codex/generated_images": ("תמונות שנוצרו", "done", ""),
+    "/data/repos": ("מאגרי קוד", "use", "קוד של אתרים וכלים"), "/data/venvs": ("סביבות תוכנה לתמלול ושמע", "use", "תוכנות עזר לתמלול ולהפרדת קולות"),
+    "/data/work": ("עבודות של Gemini ו־Codex", "use", "עטרא ועבודות עיצוב"),
+    "/data/archive": ("ארכיון", "done", "דברים שהוצאו מהדרך בדצמבר ונשמרו"), "/data/backups": ("גיבויים שלפני עדכונים", "backup", "עותקים מנובמבר ודצמבר"),
+    "/data/backups-restore": ("גיבויים מבדיקת שחזור", "backup", ""), "/data/srv-homes": ("תיקיות מהשרת הקודם", "done", ""),
+    "/data/g4-stage": ("הכנות למעבר שרת", "done", ""),
+    "/data:other": ("שאר התיקיות", "use", "תיקיות קטנות, כל אחת פחות מחצי GB"),
+    # big disk, separate areas
+    "tank/data/services": ("שירותים ואתרים", "use", "הקבצים של האתרים שגולשים בהם עכשיו"),
+    "tank/data/services/nekuda": ("נקודה: הקבצים של האתר", "use", "סרטונים, שיעורים ותמונות שהלומדים רואים"),
+    "tank/data/services/itaruta": ("אתערותא", "use", ""), "tank/data/services/mayenotecha": ("מעיינותיך", "use", ""),
+    "tank/data/services/whatsapp": ("וואטסאפ", "use", "החיבור לוואטסאפ"), "tank/data/services/evidence-auth": ("אימות הראיות", "use", ""),
+    "tank/data/services/flow": ("כרטיסיות הפלואו", "use", ""),
+    "tank/docker": ("השירותים הארוזים (Docker)", "system", "התוכנות שמריצות את האתרים"),
+    "tank/data/db": ("מסדי הנתונים", "use", "המידע עצמו: משתמשים, שיעורים, תרומות. לא נוגעים"), "tank/data/db/mayenotecha": ("המסד הראשי", "use", "משרת את רוב האתרים"),
+    "tank/data/models": ("מודלים", "use", "מודלים לתמלול ולשפה"), "tank/data/stt": ("תמלול", "use", "כלי התמלול העברי ובדיקות שלו"),
+    "tank/data/working": ("כלי שחזור", "backup", "מה שצריך כדי להקים את השרת מחדש"),
+    "tank/backups": ("גיבויי מסדי הנתונים", "backup", "עותקים של המידע שבמסדים"),
+    "tank/data/devuser-backup": ("עותק תיקיות העבודה", "backup", "עותק נוסף של מה שהיה בדיסק המערכת"),
+    "tank/incus": ("מכונות בדיקה", "use", "כאן נבדק כל עדכון לפני שהוא עולה לאתר"),
+    "tank/incus/containers/ci": ("מכונת הבדיקות", "use", ""), "tank/incus/containers/adi-env": ("הסביבה של עדי", "use", ""),
+    "snapshots": ("נקודות שחזור", "backup", "מאפשרות לחזור אחורה. מה שנמחק תופס כאן מקום עוד חצי יום עד כמה חודשים, לפי האזור"),
+    # external disk
+    "/mnt/storage/mn-home-media": ("חומרי מקור של וידאו ושמע", "done", "המקור של הסרטים וההקלטות. עותק יחיד לחלק מהם, לא מוחקים"),
+    "/mnt/storage/backups": ("הגיבוי היומי", "backup", "העבודה, האתרים והנתונים, מוצפן, בכל לילה. יש גם עותק בדרייב"),
+    "/mnt/storage/archive-root": ("ארכיון של עבודה גמורה", "done", "מה שעובר לכאן בלילה. אפשר להחזיר בפקודה אחת"),
+    "/mnt/storage/data-archive-20261217": ("ארכיון מ־17.12", "done", "עבודה ישנה שפונתה מהדיסק הגדול"),
+    "/mnt/storage/restore-test-20261222": ("עותקים מבדיקת שחזור", "temp", "הוכיחו שהגיבוי עובד. אפשר למחוק באישור שלך"),
+    "/mnt/storage/pre-repair-unique-subset-20261217": ("קבצים שנשמרו לפני תיקון הכונן", "backup", ""),
+    "ext:personal": ("תיקיות אישיות ואחרות", "own", "לא נוגעים ולא מציגים שמות"),
+    "rest": ("כל השאר", "system", "קבצים קטנים שלא נמדדים בנפרד"),
 }
+PARENT = {"/data/scratch/music-pilot": "ניסוי מוזיקה", "/data/scratch/cc-tmp": "קבצי ביניים", "tank/incus/containers": "מכונה"}
+PREFIX = [("nekuda", "נקודה"), ("itaruta", "אתערותא"), ("nai", "נשמה AI"), ("distribution", "הפצה"), ("music", "מוזיקה"), ("eshet", "אשת חיל"),
+          ("thumbs", "תמונות שיעורים"), ("hachana", "סדנת הכנה"), ("heshbonot", "חשבונות"), ("itra", "עטרא"), ("omr", "קריאת תווים")]
+PLAIN = {"src": "קבצי מקור", "final": "גרסאות סופיות", "work": "קבצי עבודה", "models": "מודלים", "lib": "ספריות תוכנה", "bin": "תוכנות",
+         "home": "תיקיית הבית", "projects": "שיחות", "browsers": "דפדפנים לבדיקות", "tmp": "קבצים זמניים", "backups": "גיבויים", "journal": "יומן המערכת"}
+MARKS = os.environ.get("DISK_MAP_MARKS", "/data/home-devuser/storage-marks.jsonl")
 
 
 def run(cmd, timeout=60, ok=(0,)):
@@ -74,7 +133,7 @@ def tree(sizes, root, depth):
         rows = [p for p in sizes if p.startswith(pre) and "/" not in p[len(pre):] and p != parent and sizes[p] >= MIN_NODE]
         return [node(p, d) for p in sorted(rows, key=lambda p: -sizes[p])] if d else []
     def node(p, d):
-        n = {"id": p, "label": LABELS.get(p, os.path.basename(p)), "bytes": sizes[p]}
+        n = {"id": p, "bytes": sizes[p]}
         c = kids(p, d - 1)
         return {**n, "children": c} if c else n
     return kids(root, depth)
@@ -96,7 +155,7 @@ def mask_external(nodes):
     named = [{k: v for k, v in n.items() if k != "children"} for n in nodes if EXT_NAMED.match(os.path.basename(n["id"]))]
     rest = sum(n["bytes"] for n in nodes) - sum(n["bytes"] for n in named)
     if rest:
-        named.append({"id": "ext:personal", "label": "תיקיות אישיות ואחרות", "bytes": rest})
+        named.append({"id": "ext:personal", "bytes": rest})
     return sorted(named, key=lambda n: -n["bytes"])
 
 
@@ -122,14 +181,14 @@ def pool_tree(rows, data_children):
             shown = sum(n["bytes"] for n in data_children)
             nodes += data_children
             if total - shown > MIN_NODE:
-                nodes.append({"id": "/data:other", "label": "שאר התיקיות ב-/data", "bytes": total - shown})
+                nodes.append({"id": "/data:other", "bytes": total - shown})
             continue
-        n = {"id": key, "label": LABELS.get(key, key.split("/")[-1]), "bytes": total}
-        c = [{"id": m, "label": LABELS.get(m, m.split("/")[-1]), "bytes": b} for m, b in sorted(members, key=lambda x: -x[1]) if b >= MIN_NODE and m != key]
+        n = {"id": key, "bytes": total}
+        c = [{"id": m, "bytes": b} for m, b in sorted(members, key=lambda x: -x[1]) if b >= MIN_NODE and m != key]
         nodes.append({**n, "children": c} if c else n)
     snaps = sorted(((n, s) for n, _, s in rows if s >= MIN_NODE), key=lambda x: -x[1])
-    nodes.append({"id": "snapshots", "label": "נקודות שחזור", "bytes": sum(s for *_, s in rows),
-                  "children": [{"id": f"snap:{n}", "label": LABELS.get(n, n.split("/")[-1]), "bytes": s} for n, s in snaps]})
+    nodes.append({"id": "snapshots", "bytes": sum(s for *_, s in rows),
+                  "children": [{"id": f"snap:{n}", "bytes": s} for n, s in snaps]})
     return sorted((n for n in nodes if n["bytes"] >= MIN_NODE), key=lambda n: -n["bytes"])
 
 
@@ -137,7 +196,7 @@ def close_gap(parts, used):
     """Make the parts add up to what the disk reports: a rest line, or how much block cloning saves (ZFS)."""
     gap = used - sum(n["bytes"] for n in parts)
     if gap > MIN_NODE:
-        parts = parts + [{"id": "rest", "label": "כל השאר", "bytes": gap}]
+        parts = parts + [{"id": "rest", "bytes": gap}]
     return sorted(parts, key=lambda n: -n["bytes"]), max(0, -gap)
 
 
@@ -146,6 +205,104 @@ def swap_files():
     with open("/proc/swaps") as f:
         rows = [l.split() for l in f.readlines()[1:]]
     return sum(int(r[2]) * 1024 for r in rows if r[1] == "file" and os.stat(r[0]).st_dev == os.stat("/").st_dev)
+
+
+def read_marks():
+    """{path: (state, note)} from storage-mark, the agents' own word on what is finished and what is not."""
+    out = {}
+    try:
+        with open(MARKS, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                    out[r["path"]] = (r["state"], str(r.get("note") or ""))
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except OSError:
+        pass
+    return out
+
+
+def describe(i, parent):
+    """(name, kind or None, line) of one part."""
+    if i in CATALOG:
+        return CATALOG[i]
+    if i.startswith("snap:"):
+        return ("נקודות שחזור: " + describe(i[5:], None)[0] if i != f"snap:{POOL}/data" else "נקודות שחזור: התיקייה הראשית"), "backup", ""
+    base = i.rstrip("/").split("/")[-1]
+    if ".old-" in base:
+        return f"עותק קודם של {'Gemini' if 'gemini' in base else 'Codex' if 'codex' in base else base}", "done", "נשמר ליתר ביטחון אחרי ההעברה לדיסק הגדול"
+    if re.search(r"(^|[-_.])venvs?$|venv$", base):
+        return f"סביבת תוכנה ({base})", "temp", "אפשר להתקין שוב"
+    if parent in PARENT:
+        return f"{PARENT[parent]}: {base}", None, ""
+    for p, name in PREFIX:
+        if re.match(p + r"(?![a-z])", base):
+            return f"{name}: {base[len(p):].strip('-_') or base}", None, ""
+    return PLAIN.get(base, base), None, ""
+
+
+def annotate(nodes, marks, parent=None, kind="use"):
+    """Name, kind and line for every part. Runs on every scan, so a new wording does not wait for a folder walk."""
+    out = []
+    for n in nodes:
+        name, k, line = describe(n["id"], parent)
+        state, note = marks.get(n["id"], ("", ""))
+        if state in ("done", "active"):
+            k = "done" if state == "done" else "use"
+            line = note if re.search("[א-ת]", note) else line
+        k = k or kind
+        kids, holder = n.get("children", []), n["id"]
+        while len(kids) == 1 and kids[0]["id"] not in marks and kids[0]["bytes"] >= 0.8 * n["bytes"]:
+            kids, holder = kids[0].get("children", []), kids[0]["id"]     # a folder that only wraps another one says nothing
+        c = annotate(kids, marks, holder, k)
+        out.append({**{x: v for x, v in n.items() if x != "children"}, "label": name, "kind": k, **({"about": line[:140]} if line else {}), **({"children": c} if c else {})})
+    return out
+
+
+def by_kind(nodes):
+    """Bytes per kind; what a part holds beyond its listed children counts as the part's own kind."""
+    out = {}
+    for n in nodes:
+        kids = n.get("children", [])
+        for k, b in by_kind(kids).items():
+            out[k] = out.get(k, 0) + b
+        rest = n["bytes"] - sum(c["bytes"] for c in kids)
+        if rest > 0:
+            out[n["kind"]] = out.get(n["kind"], 0) + rest
+    return out
+
+
+def size(b):
+    return f"{max(1, round(b / GB))}GB"
+
+
+def picture(disks):
+    """The state in plain sentences, for the screen and for the report: {state, grew, todo}."""
+    state, grew, todo = [], [], []
+    for d in disks:
+        word = {"ok": "יש מספיק מקום", "warn": "מתמלא, עוד לא דחוף", "bad": "צריך לפנות מקום", "crit": "צריך לפנות מקום עכשיו"}[d["level"]]
+        soon = d.get("days_left")
+        state.append(f"{d['name']}: {size(d['free'])} פנויים. {word}." + (f" בקצב של השבוע האחרון יתמלא בעוד כ־{max(1, soon)} ימים." if soon is not None and soon <= 60 else ""))
+        for n in d["parts"]:
+            if n["id"] != "snapshots" and n.get("d1") and n["d1"] >= 2 * GB:
+                kid = max((c for c in n.get("children", []) if c.get("d1")), key=lambda c: c["d1"], default=None)
+                grew.append((n["d1"], f"{n['label']} ב{d['name']}: גדל ב־{size(n['d1'])} ביממה" + (f", בעיקר {kid['label']}" if kid and kid["d1"] >= n["d1"] / 2 else "") + "."))
+        if d["level"] in ("bad", "crit"):
+            todo.append(f"{d['name']}: לא להתחיל בו העתקות או התקנות גדולות עד שיתפנה מקום.")
+        kinds = by_kind(d["parts"])
+        if d["id"] != "external" and kinds.get("done", 0) >= 5 * GB:
+            todo.append(f"{d['name']}: {size(kinds['done'])} של עבודה גמורה ועותקים ישנים. כדאי לבדוק מה מהם אפשר להעביר או למחוק.")
+        if kinds.get("temp", 0) >= 20 * GB:
+            todo.append(f"{d['name']}: {size(kinds['temp'])} זמניים. כדאי לבדוק מה מהם כבר לא נחוץ.")
+    ext = next((d for d in disks if d["id"] == "external"), None)
+    if not ext:
+        todo.append("הכונן החיצוני לא מחובר: הגיבוי הלילי אליו וההעברות עומדים.")
+    elif ext["free"] < EXT_MIN_FREE:
+        todo.append("הכונן החיצוני: נשארו פחות מ־50GB, וההעברות אליו נעצרות עד שיתפנה מקום.")
+    elif ext["free"] < 2 * EXT_MIN_FREE:
+        todo.append(f"הכונן החיצוני: נשארו {size(ext['free'] - EXT_MIN_FREE)} להעברות לפני שמגיעים לרזרבה. כדאי לחבר כונן נוסף.")
+    return {"state": state, "grew": [t for _, t in sorted(grew, reverse=True)[:4]], "todo": todo}
 
 
 def flat(nodes):
@@ -261,20 +418,21 @@ def scan(fast):
                 errors.append(f"{key}: {e}")   # keeps the previous walk
                 walked = False
         walks["external"] = mask_external(walks.get("external", []))
-    disks = []
+    disks, marks = [], read_marks()
 
     def add(id_, name, what, total, used, free, parts):
         pct = round(100 * used / (used + free)) if used + free else 0   # like df: space reserved for root is not free
         parts, shared = close_gap(parts, used)
+        parts = annotate(parts, marks)
         disks.append({"id": id_, "name": name, "what": what, "total": total, "used": used, "free": free, "pct": pct,
                       "level": level(pct), "shared": shared, "reserved": max(0, total - used - free), "parts": parts})
 
-    size, alloc = (int(v) for v in run(["zpool", "list", "-Hp", "-o", "size,alloc", POOL]).split())
-    free = int(run(["zfs", "get", "-Hp", "-o", "value", "available", POOL]))   # what can really be written; zpool's "free" includes ZFS's own reserve
-    add("pool", "הדיסק הגדול", "אתרים, מסדי נתונים, מדיה וניסויים", size, alloc, free, pool_tree(zfs_parts(), walks.get("data", [])))
     t, u, f = fs("/")
     add("root", "דיסק המערכת", "מערכת ההפעלה, השיחות והעבודה השוטפת", t, u, f,
-        walks.get("root", []) + [{"id": "swap", "label": "זיכרון עזר של המערכת", "bytes": swap_files()}])
+        walks.get("root", []) + [{"id": "swap", "bytes": swap_files()}])
+    psize, alloc = (int(v) for v in run(["zpool", "list", "-Hp", "-o", "size,alloc", POOL]).split())
+    free = int(run(["zfs", "get", "-Hp", "-o", "value", "available", POOL]))   # what can really be written; zpool's "free" includes ZFS's own reserve
+    add("pool", "הדיסק הגדול", "אתרים, מסדי נתונים, מדיה וניסויים", psize, alloc, free, pool_tree(zfs_parts(), walks.get("data", [])))
     if ext_on:
         t, u, f = fs("/mnt/storage")
         add("external", "הכונן החיצוני", "גיבויים, ארכיון וחומרי מקור", t, u, f, walks.get("external", []))
@@ -293,9 +451,11 @@ def scan(fast):
                     n[k] = n["bytes"] - h["sizes"][n["id"]]
         d["d1"] = day["free"].get(d["id"], d["free"]) - d["free"] if day else None
         d["days_left"] = forecast(hist, d["id"], d["free"], now)
+        d["kinds"] = by_kind(d["parts"])
     walked_at = iso if walked else (prev or {}).get("walked_at")
     walked_ts = datetime.fromisoformat(walked_at).timestamp() if walked_at else None
-    doc = {"at": iso, "walked_at": walked_at, "health": health(disks, hist, now, walked_ts), "disks": disks, "errors": errors, "_walks": walks}
+    doc = {"at": iso, "walked_at": walked_at, "health": health(disks, hist, now, walked_ts), "kinds": KINDS,
+           "picture": picture(disks), "disks": disks, "errors": errors, "_walks": walks}
     write(doc_path, doc)
     write(os.path.join(OUT, "history", f"{now}.json"), {"walked": walked, "free": {d["id"]: d["free"] for d in disks}, "sizes": sizes if walked else {}})
     for f in expired(files, now):        # our own measurement points only
@@ -310,17 +470,18 @@ def report(doc, pts, now, guard):
     walk_ts = datetime.fromisoformat(doc["walked_at"]).timestamp() if doc["walked_at"] else 0
     before = next(((t, p) for t, p in reversed(pts) if p.get("walked") and t <= walk_ts - 50 * 60), None)
     sign = lambda b: f"{b / GB:+.1f}GB"
-    out = [f"# מצב הדיסקים, {datetime.fromtimestamp(now):%d.%m %H:%M}", "",
-           f"נפח נמדד {doc['at'][11:16]}, תיקיות נמדדו {doc['walked_at'][:16].replace('T', ' ') if doc['walked_at'] else 'עוד לא'}.", "",
-           "| דיסק | מלא | פנוי | שינוי במקום הפנוי בשעה |", "|---|---|---|---|"]
+    pic = doc.get("picture") or {"state": [], "grew": [], "todo": []}
+    out = [f"# מצב האחסון, {datetime.fromtimestamp(now):%d.%m %H:%M}", ""] + [f"- {t}" for t in pic["state"]]
+    out += ["", "## מה גדל ביממה האחרונה"] + [f"- {t}" for t in pic["grew"] or ["שום דבר חריג."]]
+    out += ["", "## מה כדאי לעשות", "@ADVICE@", "", "## ממה מורכב כל דיסק"]
+    out += [f"- {d['name']}: " + ", ".join(f"{KINDS[k]} {size(b)}" for k, b in sorted(d["kinds"].items(), key=lambda x: -x[1]) if b >= GB)
+            for d in doc["disks"] if d.get("kinds")]
+    out += ["", "## פירוט לסוכנים", f"נפח נמדד {doc['at'][11:16]}, תיקיות נמדדו {doc['walked_at'][:16].replace('T', ' ') if doc['walked_at'] else 'עוד לא'}.", "",
+            "| דיסק | מלא | פנוי | שינוי במקום הפנוי בשעה |", "|---|---|---|---|"]
     advice = []
     for d in doc["disks"]:
         ch = sign(d["free"] - prev["free"][d["id"]]) if prev and d["id"] in prev["free"] else "אין מדידה קודמת"
         out.append(f"| {d['name']} | {d['pct']}% | {d['free'] / GB:.1f}GB | {ch} |")
-        if d["level"] in ("bad", "crit"):
-            advice.append(f"{d['name']}: לפנות מקום, ולא להתחיל בו העתקות או התקנות גדולות.")
-        if d["id"] != "external" and d.get("days_left") is not None and d["days_left"] <= 14:
-            advice.append(f"{d['name']}: בקצב הנוכחי יתמלא בעוד כ-{max(1, d['days_left'])} ימים.")
     data = guard.get("data_avail_gib")
     if data is not None:
         out += ["", f"זמין לשימוש ב-/data: {data}GB."]
@@ -328,19 +489,18 @@ def report(doc, pts, now, guard):
             advice.append(f"/data: חסרים {50 - data}GB עד היעד של 50GB.")
     ext = next((d for d in doc["disks"] if d["id"] == "external"), None)
     out.append(f"רזרבה בכונן החיצוני: {'נשמרת' if ext and ext['free'] >= EXT_MIN_FREE else 'לא נשמרת'} (לפחות 50GB).")
-    if not ext or ext["free"] < EXT_MIN_FREE:
-        advice.append("הכונן החיצוני: לעצור העברות אליו עד שיתפנה מקום." if ext else "הכונן החיצוני לא מחובר.")
     ns = guard.get("no_staging")
     out.append("העתקות והתקנות גדולות: " + ("לא ידוע" if ns is None else "אסורות כרגע (no-staging)" if ns else "מותרות") + ".")
     rows = [(n["bytes"], d["name"], n) for d in doc["disks"] for n in d["parts"]]
-    out += ["", "## החלקים הגדולים"] + [f"- {n['label']} ({name}): {b / GB:.0f}GB" for b, name, n in sorted(rows, key=lambda r: -r[0])[:8]]
+    out += ["", "### החלקים הגדולים"] + [f"- {n['label']} ({name}): {b / GB:.0f}GB" for b, name, n in sorted(rows, key=lambda r: -r[0])[:8]]
     if before:
         grew = sorted(((n["bytes"] - before[1]["sizes"][n["id"]], n["label"]) for d in doc["disks"] for n in flat(d["parts"]) if n["id"] in before[1]["sizes"]), reverse=True)
         grew = [(b, l) for b, l in grew if b >= 100 * 1024 ** 2][:6]
-        out += ["", f"## מה גדל מאז {datetime.fromtimestamp(before[0]):%H:%M}"] + ([f"- {l}: {sign(b)}" for b, l in grew] or ["- שום דבר מעל 0.1GB"])
+        out += ["", f"### מה גדל מאז {datetime.fromtimestamp(before[0]):%H:%M}"] + ([f"- {l}: {sign(b)}" for b, l in grew] or ["- שום דבר מעל 0.1GB"])
     if doc["errors"]:
         advice.append("חלק מהמדידה נכשל, המספרים עלולים להיות חסרים.")
-    return "\n".join(out + ["", "## מה כדאי לעשות"] + [f"- {a}" for a in advice or ["אין צורך בפעולה."]]) + "\n"
+    todo = "\n".join(f"- {t}" for t in pic["todo"] + advice or ["אין צורך בפעולה."])
+    return "\n".join(out).replace("@ADVICE@", todo) + "\n"
 
 
 def guard_status():
@@ -396,6 +556,8 @@ def main(argv):
         return 0
     if cmd != "summary":
         print(__doc__); return 2
+    for t in (doc.get("picture") or {}).get("state", []):
+        print(t)
     print(f"measured {doc['at']} | folders {doc['walked_at']}")
     for d in doc["disks"]:
         left = f" | full in ~{d['days_left']} days" if d.get("days_left") is not None else ""

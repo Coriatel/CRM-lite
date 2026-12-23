@@ -79,6 +79,17 @@ describe("Storage tab", () => {
     page();
     expect(await screen.findByText(/גודל התיקיות לא התעדכן מאז/)).toBeTruthy();
   });
+  it("every row says what it is in words, and the page opens with what to do", async () => {
+    api.storage = doc({ kinds: { use: "בשימוש", temp: "זמני" }, picture: { state: [], grew: ["ניסויים: גדל ב־12GB ביממה."], todo: ["לחבר כונן נוסף."] } }, {
+      kinds: { use: 60 * GB, temp: 32 * GB, own: 9 * GB },
+      parts: [{ id: "a", label: "ניסויים", bytes: 60 * GB, kind: "use", about: "מקום העבודה של הסוכנים" }, ...Array.from({ length: 10 }, (_, i) => ({ id: `k${i}`, label: `תיקייה ${i}`, bytes: 2 * GB }))],
+    });
+    page();
+    expect((await screen.findByText("ניסויים")).closest("li")?.textContent).toContain("בשימוש. מקום העבודה של הסוכנים");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).slice(0, 2)).toEqual(["מה כדאי לעשות", "מה גדל ביממה האחרונה"]);
+    expect(document.querySelector(".sy-du-kinds")?.textContent).toBe("בשימוש 60 GBזמני 32 GB");
+    expect(screen.getByRole("button", { name: /קטנים יותר/ }).querySelector(".sy-du-bar")).toBeNull();
+  });
   it("403 is worded as no permission", async () => {
     api.fail = 403;
     page();
