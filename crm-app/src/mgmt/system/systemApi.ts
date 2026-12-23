@@ -16,7 +16,10 @@ export interface SystemNode {
 }
 /** One line of "what changed", written by the map builder (truth_v6.changes); newest first, 14 days back. */
 export interface SystemChange { at: string; id: string; title_he?: string; name?: string; group?: string; kind: "state" | "added" | "gone"; from?: string | null; to?: string | null }
+/** The automatic checks every change must pass, already in words (ci_card.py in the map builder); this screen only draws the rows. */
+export interface CiCard { at: string; status: "ok" | "care" | "down" | "unk"; rows: { k: string; v: string }[] }
 export interface SystemMap {
+  ci?: CiCard;
   _meta: { generated_at?: string; changes_since?: string; [k: string]: unknown };
   changes?: SystemChange[];
   chapters?: { id: string; title_he: string; groups: string[] }[];

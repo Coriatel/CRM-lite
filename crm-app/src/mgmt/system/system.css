@@ -88,6 +88,7 @@ table.sy-tbl { border-collapse: separate; border-spacing: 0; inline-size: 100%; 
 .sy-kv > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 8px; padding-block: 6px; font-size: 13px; }
 .sy-kv dt { color: var(--ink-soft); font-weight: 600; }
 .sy-kv dd { margin: 0; overflow-wrap: anywhere; }
+.sy-ci dd { white-space: pre-line; }
 .sy-more { display: flex; justify-content: center; padding-block: 8px; }
 
 /* Item sheet and row links (S6). */
