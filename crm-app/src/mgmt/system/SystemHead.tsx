@@ -20,11 +20,14 @@ export function SystemHead({ gen, nq, answer, sub }: { gen: string | null | unde
         </div>
       </div>
       <nav className="sy-tabs" aria-label="תצוגות המערכת">
-        <NavLink to="/m/system" end>תמונת מצב</NavLink>
+        <NavLink to="/m/system" end>
+          <span className="sy-d">תמונת מצב</span>
+          <span className="sy-m">מצב</span>
+        </NavLink>
         <NavLink to="/m/system/map">מסלולים</NavLink>
         <NavLink to="/m/system/all">
           <span className="sy-d">כל מה שיש במערכת</span>
-          <span className="sy-m">כל מה שיש</span>
+          <span className="sy-m">הכול</span>
         </NavLink>
         {nq !== undefined && (
           <NavLink to="/m/system/decide">

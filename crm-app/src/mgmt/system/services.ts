@@ -1,5 +1,5 @@
 import type { SystemNode } from "./systemApi";
-import { groupStatus, isProblem, nodeStatus, title, type Model } from "./model";
+import { groupStatus, isOld, isProblem, nodeStatus, title, type Model } from "./model";
 
 // The curated service map of the approved mockup (v4d): named services backed by real records (ids) or a whole domain (g),
 // the links between them, and the four outcomes the owner cares about. A link counts as verified only when the map has an edge.
@@ -36,10 +36,10 @@ const LINK_DEFS: [string, string, string, Link["ty"]][] = [
   ["hook", "crm", "רושם קבלה ב", "f"], ["crm", "books", "מעביר לספרים", "f"],
 ];
 export const OUTCOMES: Outcome[] = [
-  { id: "lesson", t: "השיעור מגיע ללומדים", ok: "השיעורים זמינים ללומדים", r: "שיעור", stop: "השיעורים לא מגיעים ללומדים כרגיל", key: ["lib", "nek"] },
-  { id: "donation", t: "תרומה הופכת להכנסה", ok: "אפשר לתרום, והתשלום נרשם", r: "תרומה", stop: "יש תקלה במסלול התרומות", key: ["give", "tak"] },
-  { id: "ai", t: "שאלה מקבלת תשובה", ok: "נשמה AI עונה על שאלות", r: "שאלה", stop: "נשמה AI לא עונה כרגיל", key: ["nai"] },
-  { id: "owner", t: "תקלה מגיעה אליך", ok: "התראות ודיווחים מגיעים אליך", r: "תקלה", stop: "ההתראות לא מגיעות אליך כרגיל", key: ["rep"] },
+  { id: "lesson", t: "השיעור מגיע ללומדים", ok: "השיעורים זמינים ללומדים", r: "שיעור", stop: "השיעורים לא מגיעים ללומדים כרגיל", key: ["lib", "nek", "vid"] },
+  { id: "donation", t: "תרומה הופכת להכנסה", ok: "אפשר לתרום, והתשלום נרשם", r: "תרומה", stop: "יש תקלה במסלול התרומות", key: ["give", "tak", "hook", "crm"] },
+  { id: "ai", t: "שאלה מקבלת תשובה", ok: "נשמה AI עונה על שאלות", r: "שאלה", stop: "נשמה AI לא עונה כרגיל", key: ["nai", "claude"] },
+  { id: "owner", t: "תקלה מגיעה אליך", ok: "התראות ודיווחים מגיעים אליך", r: "תקלה", stop: "ההתראות לא מגיעות אליך כרגיל", key: ["rep", "tg"] },
 ];
 // The same services told as a route, in the order things really happen (approved sketch 2, 23.12).
 export interface Stop { id: string; t: string; s: string }
@@ -90,10 +90,9 @@ export function buildServices(m: Model, edges: { from: string; to: string }[]): 
 
 export function svcStatus(x: Services, s: Svc): { k: "ok" | "care" | "down" | "unk"; p: SystemNode[] } {
   const g = s.g && x.m.groups.find((gr) => gr.id === s.g);
-  if (g) return groupStatus(g, x.m);
   const ns = [...x.sets[s.id]].map((i) => x.m.N[i]);
   const p = ns.filter(isProblem);
-  if (p.length) return { k: p.some((n) => n.kind === "site") ? "down" : "care", p };
+  if (p.length) return g ? groupStatus(g, x.m) : { k: "down", p }; // a named part is the service itself: without it the service does not work
   return ns.some((n) => nodeStatus(n).k === "ok") ? { k: "ok", p: [] } : { k: "unk", p: [] };
 }
 
@@ -126,23 +125,27 @@ export const outcomesOf = (x: Services, id: string): Outcome[] => [...new Set([S
 export function outcomeStatus(x: Services, o: Outcome) {
   const ss = SVC.filter((s) => s.o === o.id).map((s) => ({ s, st: svcStatus(x, s) }));
   const down = ss.filter((z) => z.st.k === "down"), care = ss.filter((z) => z.st.k === "care");
-  const k: "ok" | "care" | "down" = down.some((z) => o.key.includes(z.s.id)) ? "down" : down.length || care.length ? "care" : "ok";
+  const isKey = (z: { s: Svc }) => o.key.includes(z.s.id), unk = ss.filter((z) => z.st.k === "unk");
+  const k: "ok" | "care" | "down" | "unk" = down.some(isKey) ? "down" : unk.some(isKey) ? "unk" : down.length || care.length ? "care" : "ok";
   return {
     k,
     probs: [...down, ...care].flatMap((z) => z.st.p),
-    unkS: ss.filter((z) => z.st.k === "unk").map((z) => z.s),
+    unkS: unk.map((z) => z.s),
+    unkKey: unk.filter(isKey).map((z) => z.s),
     unvL: x.links.filter((l) => !l.ok && (SV[l.a].o === o.id || SV[l.b].o === o.id)),
   };
 }
 
-const HOURLY_GRACE = 3 * 36e5; // the scan runs every hour; after three with none, "works" is no longer a fact
+export const OLD_T = "לא ידוע מה המצב עכשיו", OLD_S = "הבדיקה אמורה לרוץ בכל שעה, ולא רצה.";
 /** The one line at the top of the home page: is the system working. Said only from a fresh scan. */
 export function headline(x: Services, open: number, now = Date.now()): { k: "ok" | "down" | "unk"; t: string; s: string } {
-  if (now - +new Date(x.m.gen || 0) > HOURLY_GRACE) return { k: "unk", t: "לא ידוע מה המצב עכשיו", s: "הבדיקה אמורה לרוץ בכל שעה, ולא רצה." };
+  if (isOld(x.m, now)) return { k: "unk", t: OLD_T, s: OLD_S };
   const care = open ? (open === 1 ? "דבר אחד צריך טיפול." : `${open} דברים צריכים טיפול.`) : "";
   const stopped = OUTCOMES.filter((o) => outcomeStatus(x, o).k === "down");
   if (stopped.length) return { k: "down", t: stopped[0].stop, s: [...stopped.slice(1).map((o) => `${o.stop}.`), care].filter(Boolean).join(" ") };
   const sites = x.m.nodes.filter((n) => n.kind === "site" && isProblem(n));
   if (sites.length) return { k: "down", t: sites.length === 1 ? `${title(sites[0])} לא נפתח` : `${sites.length} אתרים לא נפתחים`, s: care };
+  const blind = OUTCOMES.flatMap((o) => outcomeStatus(x, o).unkKey);
+  if (blind.length) return { k: "unk", t: "לא ידוע אם הכול עובד", s: [`אין כרגע תוצאת בדיקה של ${blind.map((s) => s.t).join(", ")}.`, care].filter(Boolean).join(" ") };
   return { k: "ok", t: "המערכת עובדת", s: care };
 }

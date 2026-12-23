@@ -64,3 +64,10 @@ States drawn at 360 / 390 / 430 / 1280: all well, a decision waiting, a site peo
 RULES.md check: 1 PASS. 2 PASS (state word next to the name). 3 PASS. 4 PASS (no icons or frames added). 5 PASS. 6 PASS (no horizontal scroll at the four widths). 7 PASS (the title is the answer). 8 PASS (no new colour). 9 PASS (a number stays with its word).
 
 Blurry-eyes check: one big line, then one card, then short lists with dots on one line. Red appears only where something does not work.
+
+### After the independent review (2026-12-23)
+- "The system works" is said only when every key service of the four routes was measured as working. A failed service or container stops its station; a failed scheduled run is "needs care". Not measured, or missing from the map: "לא ידוע אם הכול עובד", with the names.
+- From a scan older than three hours nothing is shown as working: not in the title, the areas, the routes or the infrastructure list.
+- The changes compare with what is true now, and an intentional stop is called "הופסק בכוונה".
+- A question with no plain title is shown as the question itself, with its reason.
+- Phone tabs are shorter ("מצב", "הכול"), so all five and the badge fit at 360.

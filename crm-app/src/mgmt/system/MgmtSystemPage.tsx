@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { itemHref, SystemHead } from "./SystemHead";
 import { openQs, qConsequence, qCount } from "./questions";
 import { getSystem, type CiCard, type SystemChange, type SystemMap, type SystemNode } from "./systemApi";
-import { buildModel, chapters, consequence, dayChanges, daysBetween, homeLists, isProblem, lastGood, nodeStatus, stateWord, title, when, whose, W, type Model, type StatusK } from "./model";
+import { buildModel, chapters, consequence, dayChanges, daysBetween, homeLists, isOld, isProblem, lastGood, nodeStatus, saidNow, stateWord, title, when, whose, W, type Model, type StatusK } from "./model";
 import { buildServices, headline, outcomesOf, svcOf, type Services } from "./services";
 import "./system.css";
 
@@ -91,7 +91,8 @@ function Waiting({ map, m }: { map: SystemMap; m: Model }) {
       <h2 className="sy-sec sy-first">מחכה לך</h2>
       {q ? (
         <div className="mg-panel sy-wait">
-          <p className="sy-t"><Bidi t={qConsequence(q, m)} /></p>
+          <p className="sy-t"><Bidi t={q.title_he ? qConsequence(q, m) : q.text_he} /></p>
+          {!q.title_he && q.reason_he && <p className="sy-s"><Bidi t={q.reason_he} /></p>}
           {q.default_he && <p className="sy-s">ההצעה: <Bidi t={q.default_he} /></p>}
           <Link className="mg-btn mg-btn-cta" to="/m/system/decide">להחליט</Link>
           {qs.length > 1 && <p className="sy-s">ועוד {qs.length === 2 ? "החלטה אחת" : <><bdi>{qs.length - 1}</bdi> החלטות</>} אחריה.</p>}
@@ -113,7 +114,7 @@ function Changes({ map, m }: { map: SystemMap; m: Model }) {
           <li key={d.t} className="sy-row">
             <Dot k={d.k} w="" />
             <span className="sy-t">{d.t}</span>
-            <span className="sy-s"><Bidi t={`${d.names.slice(0, NAMES).join(" · ")}${d.names.length > NAMES ? ` · ועוד\u00a0${d.names.length - NAMES}` : ""}`} /></span>
+            <span className="sy-s"><Bidi t={`${d.names.slice(0, NAMES).join(" · ")}${d.names.length > NAMES ? `,\u00a0ועוד\u00a0${d.names.length - NAMES}` : ""}`} /></span>
           </li>
         )) : <li className="sy-row sy-plain">שום דבר לא השתנה.</li>}
         {all.length > 0 && (
@@ -152,8 +153,8 @@ function Areas({ map, m }: { map: SystemMap; m: Model }) {
         {chapters(m, map).map((c) => (
           <details key={c.id} className="sy-fold sy-area">
             <summary>
-              <Dot k={c.k} />
-              <span className="sy-t">{c.t}{c.bad > 0 && <> <span className={`sy-st-w sy-st-${c.k}`}>{care(c.bad)}</span></>}</span>
+              <Dot k={saidNow(c.k, m)} />
+              <span className="sy-t">{c.t}{c.bad > 0 && <> <span className={`sy-st-w sy-st-${c.k}`}>{care(c.bad)}</span></>}{c.k === "unk" && <> <span className="sy-st-w sy-st-unk">חלק לא נבדק</span></>}</span>
               <span className="sy-s"><Bidi t={c.groups.map(({ g }) => g.name_he).join(", ")} /></span>
             </summary>
             <ul className="sy-rows">
@@ -218,8 +219,8 @@ export function MgmtSystemPage() {
       <SystemHead
         gen={map.data ? (map.data._meta?.generated_at ?? null) : undefined}
         nq={qCount(map.data)}
-        answer={top && <>{top.k !== "ok" && <Dot k={top.k} />}<Bidi t={top.t} /></>}
-        sub={top && m && <>{top.s && <span className={top.k === "unk" ? "sy-care" : undefined}>{top.s} </span>}<span className="sy-nb">נבדק {when(m.gen, m.gen)}{top.k !== "unk" && ", ושוב בכל שעה"}.</span></>}
+        answer={top && <>{top.k !== "ok" && <Dot k={top.k} w="" />}<Bidi t={top.t} /></>}
+        sub={top && m && <>{top.s && <span className={top.k === "unk" ? "sy-care" : undefined}>{top.s} </span>}<span className="sy-nb">נבדק {when(m.gen, null)}{!isOld(m) && ", ושוב בכל שעה"}.</span></>}
       />
       {!map.loaded && map.error == null && <MgLoading />}
       {map.error != null && (

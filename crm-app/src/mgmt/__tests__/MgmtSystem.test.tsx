@@ -180,7 +180,7 @@ describe("System page (home)", () => {
     api.map = { ...m, changes: [{ at: m._meta.generated_at, id: "idle", kind: "state", from: "works", to: "not running" }] };
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
     const text = (await screen.findByRole("list", { name: "מה השתנה מאתמול" })).textContent;
-    expect(text).toContain("דבר אחד כבה או נכבה");
+    expect(text).toContain("דבר אחד נעצר, ואין בו צורך");
     expect(text).toContain("לא רץ");
     expect(text).not.toContain("לא עובד עכשיו");
   });
@@ -212,10 +212,20 @@ describe("System page (home)", () => {
     expect(screen.queryByText(/הבדיקה הזאת ישנה/)).toBeNull();
   });
   const h1 = () => screen.findByRole("heading", { level: 1 }).then((e) => (e.textContent || "").replace(/\s+/g, " "));
+  // A map in which every named service and every area of the four routes was measured as working.
+  const whole = () => {
+    const m = map();
+    const ids = SVC.flatMap((s) => s.ids || (s.g ? [`svc:${s.g}`] : []));
+    return {
+      ...m,
+      nodes: [...m.nodes, ...ids.map((id) => node(id, { kind: id.split(":")[0] === "site" ? "site" : "service", state: "works", title_he: `חלק ${id}` }))],
+      groups: [...m.groups, ...SVC.filter((s) => s.g).map((s) => ({ id: s.g!, name_he: s.t, node_ids: [`svc:${s.g}`, `job:${s.g}`] }))],
+    };
+  };
   const home = (x: object) => { cleanup(); api.map = x; render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>); };
   it("the headline answers whether the system works: a stopped outcome, a site that is down, all well, or not known", async () => {
-    const m = map(), fine = m.nodes.filter((n) => n.id !== "b");
-    home({ ...m, nodes: [...m.nodes, node("site:give.merkazneshama.co.il", { state: "failing", title_he: "עמוד התרומה", failing_since: m._meta.generated_at })] });
+    const m = whole(), fine = m.nodes.filter((n) => n.id !== "b");
+    home({ ...m, nodes: [...m.nodes.filter((n) => n.id !== "site:give.merkazneshama.co.il"), node("site:give.merkazneshama.co.il", { state: "failing", title_he: "עמוד התרומה", failing_since: m._meta.generated_at })] });
     await waitFor(async () => expect(await h1()).toContain("יש תקלה במסלול התרומות"));
     const broken = screen.getByRole("list", { name: "מה צריך טיפול" }).textContent || "";
     expect(broken).toMatch(/עמוד התרומה.*מאז היום/);
@@ -229,6 +239,54 @@ describe("System page (home)", () => {
     home({ ...m, nodes: fine, _meta: { generated_at: new Date(Date.now() - 5 * 36e5).toISOString() } });
     await waitFor(async () => expect(await h1()).toContain("לא ידוע מה המצב עכשיו"));
     expect(document.body.textContent).not.toContain("המערכת עובדת");
+  });
+  it("never says that the system works while a service of a route failed or was not measured", async () => {
+    const m = whole(), fine = m.nodes.filter((n) => n.id !== "b");
+    const withState = (id: string, state: string) => ({ ...m, nodes: fine.map((n) => (n.id === id ? { ...n, state } : n)) });
+    const lines: [string, string][] = [
+      ["user-unit:donations", "יש תקלה במסלול התרומות"], ["n8n:takbul-webhook-001", "יש תקלה במסלול התרומות"], ["container:hycrm-directus", "יש תקלה במסלול התרומות"],
+      ["container:agent-shim-owui-v1", "נשמה AI לא עונה כרגיל"], ["ext:anthropic", "נשמה AI לא עונה כרגיל"],
+      ["svc:nekuda", "השיעורים לא מגיעים ללומדים כרגיל"], ["ext:vimeo", "השיעורים לא מגיעים ללומדים כרגיל"], ["ext:telegram", "ההתראות לא מגיעות אליך כרגיל"],
+    ];
+    for (const [id, say] of lines) {
+      home(withState(id, "failing"));
+      await waitFor(async () => expect(await h1()).toBe(say));
+    }
+    for (const id of ["ext:takbull", "svc:nekuda"]) {
+      home(withState(id, "unknown"));
+      await waitFor(async () => expect(await h1()).toBe("לא ידוע אם הכול עובד"));
+      expect(document.body.textContent).toContain("אין כרגע תוצאת בדיקה של");
+    }
+    home({ ...m, nodes: fine.filter((n) => n.id !== "ext:takbull") }); // the part is gone from the map: not known, never "works"
+    await waitFor(async () => expect(await h1()).toBe("לא ידוע אם הכול עובד"));
+    home({ ...m, nodes: [...fine, node("job:nekuda", { kind: "timer", state: "failing" })] }); // a failed scheduled run needs care and stops nothing
+    await waitFor(async () => expect(await h1()).toBe("המערכת עובדת"));
+  });
+  it("an old scan: its real day, no green dots, and the routes do not say that they work", async () => {
+    const m = { ...whole(), _meta: { generated_at: new Date(Date.now() - 49 * 36e5).toISOString() } };
+    home({ ...m, _meta: { generated_at: new Date(Date.now() - 5 * 36e5).toISOString() } });
+    await screen.findByText("המערכת לפי תחומים");
+    expect(document.querySelectorAll(".sy-area > summary > .sy-dot-ok")).toHaveLength(0);
+    for (const at of [m, { ...m, _meta: { generated_at: new Date(Date.now() - 5 * 36e5).toISOString() } }]) {
+      cleanup(); api.map = at;
+      render(<MemoryRouter initialEntries={["/m/system/map"]}><MgmtSystemMap /></MemoryRouter>);
+      await screen.findByRole("list", { name: "התחנות: השיעור מגיע ללומדים" });
+      expect(document.body.textContent).not.toMatch(/כל התחנות עובדות/);
+      expect(document.querySelectorAll(".sy-route > li > .sy-dot-ok")).toHaveLength(0);
+      expect(document.querySelectorAll(".sy-st-ok")).toHaveLength(0);
+    }
+  });
+  it("the changes tell what is true now, and an intentional stop is called that", () => {
+    const now = new Date().toISOString();
+    const m = buildModel({ _meta: { generated_at: now }, edges: [], groups: [], nodes: [
+      { id: "a", kind: "container", name: "a", state: "works", title_he: "ממשק" }, { id: "b", kind: "container", name: "b", state: "off on purpose", title_he: "ניסוי" },
+    ] });
+    const ch = (id: string, to: string) => ({ at: now, id, kind: "state" as const, from: "works", to });
+    expect(dayChanges([ch("a", "failing"), ch("b", "off on purpose")], m).map((d) => [d.t, d.names])).toEqual([["דבר אחד הופסק בכוונה", ["ניסוי"]]]);
+  });
+  it("a question without a plain title is shown as the question itself, with its reason", async () => {
+    home({ ...map(), questions: [{ n: 1, text_he: "לתקן אותה או להפסיק אותה?", reason_he: "היא נכשלת בכל לילה.", default_he: "לתקן", node_ids: ["a"] }] });
+    expect((await screen.findByRole("region", { name: "מחכה לך" })).textContent).toMatch(/לתקן אותה או להפסיק אותה\?.*היא נכשלת בכל לילה.*ההצעה: לתקן/);
   });
   it("what waits for the owner is first, with one button; with none it says so, and an old map says nothing", async () => {
     const q = (n: number, x = {}) => ({ n, title_he: `שאלה ${n}`, text_he: "t", default_he: "להשאיר", ...x });
@@ -296,7 +354,7 @@ describe("System list (כל מה שיש במערכת)", () => {
     expect(count()).toContain("מציג 4 מתוך 4");
     const titles = Array.from(document.querySelectorAll(".sy-cards summary .sy-t")).map((e) => e.textContent);
     expect(titles[0]).toContain("אתר שנופל");
-    expect(document.querySelector('a[href="/m/system"]')?.textContent).toBe("תמונת מצב");
+    expect(document.querySelector('a[href="/m/system"] .sy-d')?.textContent).toBe("תמונת מצב");
   });
   it("saved view, whose chips and search narrow the list", async () => {
     api.map = { _meta: { generated_at: new Date().toISOString() }, nodes, edges: [], groups: [] };

@@ -3,9 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useLoad } from "../useLoad";
 import { MgLoading, MgNotice } from "../MgState";
 import { getSystem, type SystemMap, type SystemNode } from "./systemApi";
-import { buildModel, consequence, nodeStatus, title, W, when, type Model, type StatusK } from "./model";
+import { buildModel, consequence, isOld, nodeStatus, saidNow, title, W, when, type Model, type StatusK } from "./model";
 import { KSHORT } from "./inventory";
-import { buildServices, downstream, heldAfter, OC, OUTCOMES, outcomeStatus, outcomesOf, STOPS, SV, SVC, svcStatus, type Services } from "./services";
+import { buildServices, downstream, heldAfter, OC, OLD_S, OLD_T, OUTCOMES, outcomeStatus, outcomesOf, STOPS, SV, SVC, svcStatus, type Services } from "./services";
 import { itemHref, SystemHead } from "./SystemHead";
 import { qCount } from "./questions";
 import { Bidi, Dot, St, Whose } from "./MgmtSystemPage";
@@ -31,6 +31,7 @@ function members(x: Services, id: string): SystemNode[] {
 const nStop = (n: number, one: string, many: string) => (n === 1 ? `תחנה אחת ${one}` : `${n} תחנות ${many}`);
 /** The route in one line. "Works" is said only of what is measured. */
 function routeLine(x: Services, oid: string): string {
+  if (isOld(x.m)) return `${OLD_T}. ${OLD_S}`;
   const s = outcomeStatus(x, OC[oid]), ks = STOPS[oid].map((p) => svcStatus(x, SV[p.id]).k);
   const bad = ks.filter((k) => k === "care" || k === "down").length, unk = ks.filter((k) => k === "unk").length;
   if (s.k === "down") return `${OC[oid].stop}.`;
@@ -58,7 +59,7 @@ function Route({ x, m, oid, sel }: { x: Services; m: Model; oid: string; sel: st
           const cut = i < stops.length - 1 && (st === "down" || held.has(stops[i + 1].id));
           return (
             <li key={p.id} className={`${cut ? "sy-cut " : ""}${on ? "sy-open" : ""}`} ref={on ? first : undefined}>
-              <Dot k={wait ? "unk" : st} w={st !== "ok" || wait ? "" : undefined} />
+              <Dot k={wait ? "unk" : saidNow(st, m)} w={st !== "ok" || wait ? "" : undefined} />
               <Link className="sy-stop" to={mapHref(oid, on ? null : p.id)} aria-expanded={on}>
                 <span className="sy-t"><Bidi t={p.t} /></span>
                 <span className="sy-s"><Bidi t={p.s} /></span>
@@ -78,8 +79,8 @@ function Summary({ x, m, id, o }: { x: Services; m: Model; id: string; o: string
   const s = SV[id], z = svcStatus(x, s), ds = downstream(x, id), outs = outcomesOf(x, id);
   const near = x.links.filter((l) => l.a === id || l.b === id);
   const imp = z.k === "ok"
-    ? ds.length ? `אם הוא ייפסק, ייפגעו: ${ds.map((y) => y.t).join(", ")}. התוצאה: ${outs.map((y) => y.t).join(", ")}.` : `משרת את: ${outs.map((y) => y.t).join(", ")}.`
-    : z.k === "unk" ? `לא נבדק מכאן. אם הוא לא עובד, ייפגעו: ${(ds.length ? ds : [s]).map((y) => y.t).join(", ")}.`
+    ? `אם זה ייפסק${ds.length ? `, ייפגעו: ${ds.map((y) => y.t).join(", ")}. ובסוף` : ""}: ${outs.map((y) => y.stop).join(", ")}.`
+    : z.k === "unk" ? `לא נבדק מכאן. אם זה לא עובד, ייפגעו: ${(ds.length ? ds : [s]).map((y) => y.t).join(", ")}.`
     : `${z.p.map((n) => pStat(n, m)).join("; ")}. תלויים בו: ${ds.map((y) => y.t).join(", ") || "אף שירות במפה"}.`;
   const ns = members(x, id).filter((n) => nodeStatus(n).k !== "off").sort((a, b) => SO[nodeStatus(a).k] - SO[nodeStatus(b).k]);
   return (
@@ -134,7 +135,7 @@ function Infra({ m }: { m: Model }) {
         {rows.map((r) => (
           <li key={r.id} className="sy-row">
             <Link className="sy-link" to={itemHref(r.id)}>
-              <span className="sy-t"><Bidi t={r.t} /> <St k={r.k} /></span>
+              <span className="sy-t"><Bidi t={r.t} /> <St k={saidNow(r.k, m)} /></span>
               <span className="sy-s">{r.s}</span>
             </Link>
           </li>
@@ -191,7 +192,7 @@ export function MgmtSystemMap() {
         gen={map.data ? (map.data._meta?.generated_at ?? null) : undefined}
         nq={qCount(map.data)}
         answer={x && route ? `הדרך של ${OC[oo].r}` : undefined}
-        sub={m && x && route ? <>{routeLine(x, oo)} <span className="sy-nb">נבדק {when(m.gen, m.gen)}.</span></> : undefined}
+        sub={m && x && route ? <>{routeLine(x, oo)} <span className="sy-nb">נבדק {when(m.gen, null)}.</span></> : undefined}
       />
       {!map.loaded && map.error == null && <MgLoading />}
       {map.error != null && (

@@ -15,7 +15,7 @@ export { ZG, ZN, ZONES, type Zone };
 export const LAYERS: [string, string][] = [["struct", "מבנה"], ["status", "מצב"], ["routes", "מסלולים"], ["whose", "של מי"], ["floors", "קומות"]];
 export const CHAIN_HUE: Record<string, string> = { lesson: "#1f7a68", donation: "#c05030", ai: "#6a4fb0", owner: "#2b5f9e" };
 export const PEOPLE = ["עדי", "הרב", "הילד", "לא ידוע"];
-const SRANK: Record<string, number> = { down: 3, care: 2, ok: 0 };
+const SRANK: Record<string, number> = { down: 3, care: 2, unk: 1, ok: 0 };
 export const SO: Record<StatusK, number> = { down: 0, care: 1, unk: 2, ok: 3, maint: 3, priv: 4, off: 5 };
 type Edge = { from: string; to: string; confidence?: string; purpose_he?: string };
 export interface AtlasP { ly: string; o: string | null; z: string | null; d: string | null; pw: string | null }
@@ -32,9 +32,9 @@ export const zNodes = (m: Model, z: Zone) => m.nodes.filter((n) => ZG[n.group ||
 export const needsLook = (ns: SystemNode[]) => [...ns.filter(isProblem), ...ns.filter((n) => n.state === "not running" && !isProblem(n))];
 export function scopeStatus(m: Model, G: Record<string, Group>, gs: string[]) {
   const st = gs.filter((g) => G[g]).map((g) => groupStatus(G[g], m));
-  return { k: st.reduce<"ok" | "care" | "down">((a, s) => (SRANK[s.k] > SRANK[a] ? s.k : a), "ok"), p: st.flatMap((s) => s.p) };
+  return { k: st.reduce<"ok" | "care" | "down" | "unk">((a, s) => (SRANK[s.k] > SRANK[a] ? s.k : a), "ok"), p: st.flatMap((s) => s.p) };
 }
-const stWord = (s: { k: string; p: unknown[] }) => (s.k === "ok" ? "עובד" : s.p.length === 1 ? "תקלה אחת" : `${s.p.length} תקלות`);
+const stWord = (s: { k: string; p: unknown[] }) => (s.k === "ok" ? "עובד" : s.k === "unk" ? "לא ידוע" : s.p.length === 1 ? "תקלה אחת" : `${s.p.length} תקלות`);
 export const SPill = ({ s }: { s: { k: string; p: unknown[] } }) => <span className={`sy-spill sy-sp-${s.k}`}>{stWord(s)}</span>;
 
 export function zoneLinks(m: Model, edges: Edge[]) {
@@ -153,7 +153,7 @@ export function ZoneTile({ zz, m, x, G, p }: { zz: Zone; m: Model; x: Services; 
   }
   const style = { "--hue": zz.hue, gridColumn: zz.base ? "1 / -1" : zz.c, gridRow: zz.r } as CSSProperties;
   return (
-    <Link className={`sy-zt${zz.base ? " sy-base" : ""}${on ? "" : " sy-off"}${s.k !== "ok" ? ` sy-bad sy-b-${s.k}` : ""}`} data-z={zz.id} to={atlasHref(p, { z: zz.id, d: null })} style={style}>
+    <Link className={`sy-zt${zz.base ? " sy-base" : ""}${on ? "" : " sy-off"}${s.p.length ? ` sy-bad sy-b-${s.k}` : ""}`} data-z={zz.id} to={atlasHref(p, { z: zz.id, d: null })} style={style}>
       <span className="sy-ztt">{zz.t}</span>
       <span className="sy-zn"><span className="sy-dname"><bdi>{ns.length}</bdi> רכיבים</span> · <span className="sy-dname"><bdi>{gs.length}</bdi> תחומים</span></span>
       <span className="sy-zs"><SPill s={s} /></span>
@@ -178,7 +178,7 @@ export function DomainTile({ g, zz, m, x, p }: { g: Group; zz: Zone; m: Model; x
     extra = <span className="sy-who">{c.map(([w, k]) => <span key={w} className="sy-has">{w} <b>{k}</b></span>)}{!c.length && <span>אין</span>}</span>;
   }
   return (
-    <Link data-g={g.id} className={`sy-zt sy-dt${on ? "" : " sy-off"}${s.k !== "ok" ? ` sy-bad sy-b-${s.k}` : ""}`} to={atlasHref(p, { d: g.id })} style={{ "--hue": zz.hue } as CSSProperties}>
+    <Link data-g={g.id} className={`sy-zt sy-dt${on ? "" : " sy-off"}${s.p.length ? ` sy-bad sy-b-${s.k}` : ""}`} to={atlasHref(p, { d: g.id })} style={{ "--hue": zz.hue } as CSSProperties}>
       <span className="sy-ztt">{g.name_he}</span>
       <span className="sy-zn"><bdi>{ns.length}</bdi> רכיבים</span>
       <span className="sy-zs"><SPill s={s} /></span>
