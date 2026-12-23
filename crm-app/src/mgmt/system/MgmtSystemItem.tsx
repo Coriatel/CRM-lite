@@ -4,7 +4,7 @@ import { useLoad } from "../useLoad";
 import { MgLoading, MgNotice } from "../MgState";
 import { getSystem, type SystemMap, type SystemNode } from "./systemApi";
 import { buildModel, cardOf, consequence, isAuto, lastGood, nodeStatus, title, when, whose, type Card, type Model } from "./model";
-import { builtBy, checkedBy, lastRunTxt, maintBy, purpose, schedTxt, verdTxt } from "./inventory";
+import { builtBy, checkedBy, lastRunTxt, maintBy, openAt, purpose, schedTxt, verdTxt } from "./inventory";
 import { buildServices, downstream, outcomesOf, svcOf } from "./services";
 import { itemHref, SystemHead } from "./SystemHead";
 import { qCount, qFor } from "./questions";
@@ -88,6 +88,7 @@ function Body({ n, m, map, perm }: { n: SystemNode; m: Model; map: SystemMap; pe
   const madeAt = made ? s(made.value) : s(n.made_at);
   const ownerBasis = o(n.owner_label_basis);
   const card = cardOf(n);
+  const open = openAt(n);
   const lead = card ? "" : purpose(n) || s(o(n.serves)?.text_he);
   const sid = s(n.short_id || n.id);
   const q = qFor(map, n.id);
@@ -163,6 +164,7 @@ function Body({ n, m, map, perm }: { n: SystemNode; m: Model; map: SystemMap; pe
         <h1><Bidi t={title(n)} />{n.purpose_source === "guess" && <span className="sy-s"> (תיאור משוער)</span>}</h1>
         {lead && <p className="sy-lead"><Bidi t={lead} /></p>}
         <p className="sy-s">{card?.mismatch !== "runs for nothing" ? <St k={nodeStatus(n).k} /> : nodeStatus(n).k === "ok" ? <span className="sy-st sy-st-unk">פועל, אבל כבר אין בו צורך</span> : <><St k={nodeStatus(n).k} /> · <b>כבר אין בו צורך</b></>}{consequence(n, m) && <> · <Bidi t={consequence(n, m)} /></>}<Whose n={n} />{!card && <> · <span className="sy-nw">מזהה <bdi className="sy-ltr">{sid}</bdi></span></>}</p>
+        {open && <a className="sy-backlink" href={open.href} target="_blank" rel="noreferrer">{open.label} <span aria-hidden="true">↖</span></a>}
       </div>
       {card && <CardSec n={n} c={card} gen={m.gen} ask={ask} />}
       {card ? <details className="sy-fold"><summary>הפרטים הטכניים</summary>{details}</details> : details}
