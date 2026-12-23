@@ -16,3 +16,5 @@ screens: ~/chats/storage-ui-20261222/built/{360,390,430,1280}*.png (real measure
 
 States: loading, no permission, load failure with retry, old measurement, partial measurement, growth in a day, forecast (only up to 60 days, only after 2 days of history).
 Personal folders on the external disk are one unnamed row; the server never sends their names.
+
+23.12: a disk that is filling up (75-89%) is said quietly ("מתמלא"); only 90% and up asks to make room. Free space is what can really be written, and the system's reserve is one line under the list. Old folder sizes are said separately from old totals.

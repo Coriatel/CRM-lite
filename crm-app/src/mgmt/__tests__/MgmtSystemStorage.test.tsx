@@ -37,6 +37,14 @@ describe("Storage tab", () => {
     expect(document.querySelector(".sy-du-free")?.textContent).toBe("59 GB פנויים מתוך 808 GB");
     expect(screen.getByText(/סכום השורות גדול/).textContent).toContain("48 GB");
   });
+  it("a disk that is only filling up is not told to make room; the reserve is said", async () => {
+    api.storage = doc({}, { pct: 82, level: "warn", reserved: 24 * GB });
+    page();
+    const h = await screen.findByRole("heading", { name: /הדיסק הגדול/ });
+    expect(h.textContent).toContain("82% מלא, מתמלא");
+    expect(h.textContent).not.toContain("לפנות");
+    expect(screen.getByText(/שמורים למערכת/).textContent).toContain("24 GB");
+  });
   it("a row with contents opens and closes; what is not listed by name is still counted; a leaf is not a button", async () => {
     api.storage = doc();
     page();
@@ -65,6 +73,11 @@ describe("Storage tab", () => {
     expect(await screen.findByText(/המדידה לא התעדכנה מאז/)).toBeTruthy();
     expect(screen.getByText(/חלק מהמדידה/)).toBeTruthy();
     expect(screen.getByText(/יתמלא בעוד/).textContent).toContain("4 ימים");
+  });
+  it("folders that were not measured lately are said even when the totals are new", async () => {
+    api.storage = doc({ health: { folders_fresh: false } });
+    page();
+    expect(await screen.findByText(/גודל התיקיות לא התעדכן מאז/)).toBeTruthy();
   });
   it("403 is worded as no permission", async () => {
     api.fail = 403;

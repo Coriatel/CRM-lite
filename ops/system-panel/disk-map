@@ -30,7 +30,7 @@ LABELS = {
     "/home": "תיקיות המשתמשים", "/usr": "מערכת ההפעלה", "/opt": "תוכנות מותקנות", "/var": "נתוני מערכת ויומנים",
     "/tmp": "קבצים זמניים", "/data/scratch": "ניסויים וקבצים זמניים", "/data/scratch/music-pilot": "ניסויי מוזיקה",
     "/data/scratch/cc-tmp": "קבצים זמניים של סוכנים", "/data/scratch/steward-llm": "מודל שפה של NAI",
-    "/data/media": "וידאו ואודיו", "/data/home-devuser": "עבודה ישנה שהועברה", "/data/repos": "מאגרי קוד",
+    "/data/media": "וידאו ואודיו", "/data/home-devuser": "עבודה, Claude ו־Codex", "/data/repos": "מאגרי קוד",
     "/data/venvs": "סביבות Python", "/data/archive": "ארכיון",
     "/mnt/storage/backups": "גיבויים מקומיים", "/mnt/storage/mn-home-media": "חומרי מקור של וידאו ושמע",
     "/mnt/storage/archive-root": "ארכיון שיחות",
@@ -41,6 +41,13 @@ LABELS = {
     "/mnt/storage/data-archive-20261217": "ארכיון מ־17.12", "/mnt/storage/restore-test-20261222": "עותקים מבדיקת שחזור",
     "/mnt/storage/pre-repair-unique-subset-20261217": "קבצים שנשמרו לפני תיקון הכונן",
     "tank/data/devuser-backup": "עותק תיקיות העבודה", "tank/incus": "מכונות בדיקה (CI)", "tank/data/stt": "תמלול",
+    "/data/home-devuser/work": "תיקיות עבודה וקוד", "/data/home-devuser/chats": "דוחות ושיחות עבודה",
+    "/data/home-devuser/claude": "היסטוריית Claude", "/data/home-devuser/codex": "Codex", "/data/home-devuser/agy": "Gemini CLI",
+    "/data/media/eshet-chayil-drafts": "טיוטות אשת חיל", "/data/media/yt-to-vimeo": "העברה מיוטיוב לווימאו",
+    "/data/media/audio-enhance-lab": "ניסויי ניקוי קול", "/data/media/workshops-older-yt": "סדנאות ישנות מיוטיוב",
+    "/data/media/stt-staging": "הכנה לתמלול", "/data/scratch/music-studio": "אולפן מוזיקה",
+    "tank/data": "התיקייה /data", "tank/data/db/mayenotecha": "מעינותיך", "tank/data/services/mayenotecha": "מעינותיך",
+    "tank/data/services/whatsapp": "וואטסאפ", "/data/srv-homes": "משתמשים מהשרת הקודם",
 }
 
 
@@ -130,8 +137,8 @@ def close_gap(parts, used):
     """Make the parts add up to what the disk reports: a rest line, or how much block cloning saves (ZFS)."""
     gap = used - sum(n["bytes"] for n in parts)
     if gap > MIN_NODE:
-        parts = sorted(parts + [{"id": "rest", "label": "כל השאר", "bytes": gap}], key=lambda n: -n["bytes"])
-    return parts, max(0, -gap)
+        parts = parts + [{"id": "rest", "label": "כל השאר", "bytes": gap}]
+    return sorted(parts, key=lambda n: -n["bytes"]), max(0, -gap)
 
 
 def swap_files():
@@ -260,9 +267,10 @@ def scan(fast):
         pct = round(100 * used / (used + free)) if used + free else 0   # like df: space reserved for root is not free
         parts, shared = close_gap(parts, used)
         disks.append({"id": id_, "name": name, "what": what, "total": total, "used": used, "free": free, "pct": pct,
-                      "level": level(pct), "shared": shared, "parts": parts})
+                      "level": level(pct), "shared": shared, "reserved": max(0, total - used - free), "parts": parts})
 
-    size, alloc, free = (int(v) for v in run(["zpool", "list", "-Hp", "-o", "size,alloc,free", POOL]).split())
+    size, alloc = (int(v) for v in run(["zpool", "list", "-Hp", "-o", "size,alloc", POOL]).split())
+    free = int(run(["zfs", "get", "-Hp", "-o", "value", "available", POOL]))   # what can really be written; zpool's "free" includes ZFS's own reserve
     add("pool", "הדיסק הגדול", "אתרים, מסדי נתונים, מדיה וניסויים", size, alloc, free, pool_tree(zfs_parts(), walks.get("data", [])))
     t, u, f = fs("/")
     add("root", "דיסק המערכת", "מערכת ההפעלה, השיחות והעבודה השוטפת", t, u, f,
