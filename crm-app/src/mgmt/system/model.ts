@@ -76,7 +76,9 @@ export function homeLists(m: Model) {
 
 /** The areas as a story: chapters in reading order, each with its areas and how they are. An older map has no chapters: one list. */
 export function chapters(m: Model, map: SystemMap) {
-  const list = map.chapters?.length ? map.chapters : [{ id: "all", title_he: "כל התחומים", groups: m.groups.map((g) => g.id) }];
+  const told = new Set((map.chapters || []).flatMap((c) => c.groups));
+  const rest = m.groups.map((g) => g.id).filter((id) => !told.has(id)); // an area no chapter names is still shown
+  const list = [...(map.chapters || []), ...(rest.length ? [{ id: "rest", title_he: told.size ? "תחומים נוספים" : "כל התחומים", groups: rest }] : [])];
   return list.map((c) => {
     const groups = c.groups.map((id) => m.groups.find((g) => g.id === id)).filter((g): g is Group => !!g).map((g) => ({ g, s: groupStatus(g, m) }));
     return { id: c.id, t: c.title_he, groups, bad: groups.filter((x) => x.s.k !== "ok").length };

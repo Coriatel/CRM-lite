@@ -106,14 +106,14 @@ function Card({ n, m, dup }: { n: SystemNode; m: Model; dup: Set<string> }) {
 function AreaAbout({ g, m }: { g: Group; m: Model }) {
   const a = g.about, st = groupStatus(g, m);
   if (!a) return null;
+  const parts = m.nodes.filter((n) => n.group === g.id), blind = parts.filter((n) => nodeStatus(n).k === "unk").length;
+  const rows = ([["מה זה עושה", a.does], ["למי", a.who], ["אם זה נעצר", a.if_stops]] as const).filter(([, t]) => t);
   return (
     <section aria-label={`על התחום ${g.name_he}`}>
-      <h2 className="sy-sec sy-first">{g.name_he}{a.url && <a className="sy-end" href={a.url} target="_blank" rel="noreferrer">לפתוח את האתר</a>}</h2>
+      <h2 className="sy-sec sy-first">{g.name_he}{a.url && /^https?:/.test(a.url) && <a className="sy-end" href={a.url} target="_blank" rel="noreferrer">לפתוח את האתר</a>}</h2>
       <dl className="mg-panel sy-kv sy-ikv sy-about">
-        <div><dt>מה זה עושה</dt><dd><Bidi t={a.does} /></dd></div>
-        <div><dt>למי</dt><dd><Bidi t={a.who} /></dd></div>
-        <div><dt>אם זה נעצר</dt><dd><Bidi t={a.if_stops} /></dd></div>
-        <div><dt>מצב עכשיו</dt><dd><St k={st.k} />{st.p.length > 0 && <span className="sy-ev"><Bidi t={st.p.map((n) => `${title(n)}: ${consequence(n, m) || "לא עובד"}`).join("; ")} /></span>}</dd></div>
+        {rows.map(([k, t]) => <div key={k}><dt>{k}</dt><dd><Bidi t={t} /></dd></div>)}
+        <div><dt>מצב עכשיו</dt><dd><St k={st.k} />{st.p.length > 0 && <span className="sy-ev"><Bidi t={st.p.map((n) => `${title(n)}: ${consequence(n, m) || "לא עובד"}`).join("; ")} /></span>}{blind > 0 && <span className="sy-ev"><bdi>{blind}</bdi> מתוך <bdi>{parts.length}</bdi> החלקים כאן לא נבדקו.</span>}</dd></div>
       </dl>
       <h2 className="sy-sec">מה יש בתחום הזה</h2>
     </section>

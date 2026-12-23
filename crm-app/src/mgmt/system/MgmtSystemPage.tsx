@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { itemHref, SystemHead } from "./SystemHead";
 import { qCount } from "./questions";
 import { getSystem, type SystemChange, type SystemMap, type SystemNode } from "./systemApi";
-import { buildModel, chapters, consequence, daysBetween, homeLists, lastGood, nodeStatus, stateWord, title, when, whose, W, type Model, type StatusK } from "./model";
+import { buildModel, chapters, consequence, daysBetween, homeLists, isProblem, lastGood, nodeStatus, stateWord, title, when, whose, W, type Model, type StatusK } from "./model";
 import { buildServices, OUTCOMES, outcomeStatus, outcomesOf, svcOf, type Services } from "./services";
 import "./system.css";
 
@@ -65,9 +65,11 @@ const SHOW = 5;
 function ChangeRow({ c, m }: { c: SystemChange; m: Model }) {
   const group = m.groups.find((g) => g.id === c.group)?.name_he;
   const what = c.kind === "added" ? "נוסף למערכת" : c.kind === "gone" ? "ירד מהמערכת" : `קודם: ${W[stateWord(c.from)]}`;
+  // Something that stopped and that nobody needs is "not running", never a fault.
+  const node = m.N[c.id], idle = c.to === "not running" && node && !isProblem(node);
   const text = (
     <>
-      <span className="sy-t">{c.kind !== "gone" && <><St k={stateWord(c.to)} /> </>}<Bidi t={m.N[c.id] ? title(m.N[c.id]) : String(c.title_he || c.name || c.id)} /></span>
+      <span className="sy-t">{c.kind !== "gone" && <>{idle ? <span className="sy-st sy-st-unk">לא רץ</span> : <St k={stateWord(c.to)} />} </>}<Bidi t={m.N[c.id] ? title(m.N[c.id]) : String(c.title_he || c.name || c.id)} /></span>
       <span className="sy-s">{what} · {when(c.at, m.gen)}{group ? ` · ${group}` : ""}</span>
     </>
   );
@@ -101,10 +103,10 @@ function InWords({ map, m, bad }: { map: SystemMap; m: Model; bad: number }) {
   return (
     <div className="sy-words">
       <h2 className="sy-sec">המערכת במילים פשוטות</h2>
-      <p className="sy-s sy-lede"><bdi>{m.groups.length}</bdi> תחומים: <bdi>{m.groups.length - bad}</bdi> עובדים{bad ? `, ${care(bad)}` : ""}.{m.groups.some((g) => g.about) && <> <span className="sy-nb">לחיצה על תחום מראה למי הוא נחוץ ומה קורה אם הוא נעצר.</span></>}</p>
+      <p className="sy-s sy-lede"><bdi>{m.groups.length}</bdi> תחומים. {bad ? <>{care(bad)}, ובשאר אין תקלה ידועה.</> : "אין תקלה ידועה באף אחד מהם."}{m.groups.some((g) => g.about) && <> <span className="sy-nb">לחיצה על תחום מראה למי הוא נחוץ ומה קורה אם הוא נעצר.</span></>}</p>
       <div className="mg-panel sy-folds">
         {chapters(m, map).map((c) => (
-          <details key={c.id} className="sy-fold">
+          <details key={c.id} className="sy-fold" open={c.bad > 0}>
             <summary>{c.t} {c.bad ? <span className="sy-st sy-st-care">{care(c.bad)}</span> : <span className="sy-n"><bdi>{c.groups.length}</bdi></span>}</summary>
             <ul className="sy-rows">
               {c.groups.map(({ g, s }) => (

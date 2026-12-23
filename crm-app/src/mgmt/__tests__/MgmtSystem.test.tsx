@@ -106,7 +106,7 @@ describe("System page (home)", () => {
     await screen.findByText(/לא רצים, ומחכים לניקוי או להחלטה/);
     const body = document.body.textContent || "";
     expect(body).toContain("תהליך ישן");
-    expect(body).toMatch(/2\s*תחומים:\s*1\s*עובדים,\s*אחד צריך טיפול/);
+    expect(body).toMatch(/2\s*תחומים\.\s*אחד צריך טיפול,\s*ובשאר אין תקלה ידועה/);
     expect(body).toMatch(/1\s*דברים במצב „לא ידוע”/);
   });
   it("says what changed, newest first: what it was, when, and where; a removed thing is not a link", async () => {
@@ -146,6 +146,20 @@ describe("System page (home)", () => {
     expect(two.querySelector("summary")?.textContent).toContain("אחד צריך טיפול");
     expect(two.querySelectorAll("li")).toHaveLength(1);
     expect(two.textContent).toContain("אתר שנופל: לא נפתח");
+    expect([one.open, two.open]).toEqual([false, true]); // the area with the fault is in sight
+    cleanup();
+    api.map = { ...m, chapters: [{ id: "x", title_he: "מה שהלומדים פוגשים", groups: ["g1"] }] };
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    expect((await screen.findByText("תחומים נוספים")).closest("details")!.textContent).toContain("תחום עם תקלה");
+  });
+  it("something that stopped and that nobody needs is not shown as a fault among the changes", async () => {
+    const m = map();
+    m.nodes.push(node("idle", { state: "not running", verdict: "candidate to retire", title_he: "כלי שפרש" }));
+    api.map = { ...m, changes: [{ at: m._meta.generated_at, id: "idle", kind: "state", from: "works", to: "not running" }] };
+    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
+    const text = (await screen.findByRole("list", { name: "מה השתנה" })).textContent;
+    expect(text).toContain("לא רץ");
+    expect(text).not.toContain("לא עובד עכשיו");
   });
   it("the map's own reason beats a guess from the state", async () => {
     const m = map();
