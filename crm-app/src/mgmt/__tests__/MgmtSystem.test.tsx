@@ -461,7 +461,7 @@ describe("System item sheet", () => {
     at(itemHref(id));
     await screen.findByRole("heading", { level: 2, name: "כרטיס הרכיב" });
     const card = screen.getByText("למה הוא קיים").closest("dl")!;
-    for (const t of ["שומר עותק של ההקלטות", "הלומדים", "אם מסירים אותו", "לא. כבר אין בו צורך", "ובינתיים הוא עדיין פועל", "אפשר להסיר אחרי גיבוי", "השערה"]) expect(card.textContent).toContain(t);
+    for (const t of ["שומר עותק של ההקלטות", "הלומדים", "אם מסירים אותו", "לא. ובינתיים הוא עדיין פועל", "אפשר להסיר אחרי גיבוי", "השערה"]) expect(card.textContent).toContain(t);
     expect(screen.getByRole("heading", { level: 1, name: /מסלול בדיקה/ }).parentElement!.textContent).toContain("כבר אין בו צורך");
     const fold = screen.getByText("הפרטים הטכניים").closest("details")!;
     expect(fold.open).toBe(false);

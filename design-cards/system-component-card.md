@@ -2,7 +2,7 @@
 
 skill: ui-design-thinking
 date: 2026-12-23
-screens: ~/work/panel-20261223/shots/card/{nothing,needed,owner,open}-{360,390,430,1280}.png
+screens: ~/work/panel-20261223/shots/card2/{nothing,needed,owner}-{360,390,430,1280}.png
 
 1. What is this surface? The page of one component. For the owner it is an explanation ("why do I have this?"); the technical data is there for an agent, one tap away.
 2. The one thing seen first: the name, its state, and right under it the card "כרטיס הרכיב" that starts with "למה הוא קיים".
@@ -31,3 +31,5 @@ RULES.md check:
 9. Lines break at sentences: long explanations wrap freely.
 
 Blurry-eyes check: a title, one white card, one closed row.
+
+Critic round 1 (fresh, on the screenshots): a green "עובד" next to "no longer needed" was misleading, so that state is now neutral grey "פועל, אבל כבר אין בו צורך"; the short id moved into the technical part; the card is capped at 46rem on a desktop.
