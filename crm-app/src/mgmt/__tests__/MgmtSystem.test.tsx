@@ -445,6 +445,15 @@ describe("System item sheet", () => {
     expect((await screen.findAllByText("מחכה לך")).some((e) => e.tagName === "DT")).toBe(true);
     expect(document.body.textContent).toContain("ההצעה: לתקן");
   });
+  it("decisions tab: a question written in plain words is shown with its number, without the technical text, and names things in Hebrew", async () => {
+    api.map = { ...data(), questions: [{ n: 4, group: "g1", title_he: "הניסוי עדיין נמשך?", text_he: "text-with-unit-names.timer", default_he: "להשאיר", reason_he: "כי עוד לא נאמר שהסתיים", node_ids: [id], decided_today: [] }] };
+    render(<MemoryRouter initialEntries={["/m/system/decide"]}><MgmtSystemDecide /></MemoryRouter>);
+    const list = await screen.findByRole("list", { name: "החלטות פתוחות" });
+    expect(list.textContent).toContain("4. הניסוי עדיין נמשך?");
+    expect(list.textContent).toContain("כי עוד לא נאמר שהסתיים");
+    expect(list.textContent).not.toContain("text-with-unit-names");
+    expect(list.querySelector("a")?.textContent).toContain("מסלול בדיקה");
+  });
   it("while the map carries no questions, the decisions sub-tab and the item's row are hidden, with no placeholder text", async () => {
     api.map = data();
     at(itemHref(id));

@@ -2,7 +2,7 @@ import type { SystemMap, SystemNode } from "./systemApi";
 import { consequence, nodeStatus, title, W, type Model } from "./model";
 
 // The owner's open decisions (OWNER_QUESTIONS.json, published inside the map as `questions`), mockup v4d "decide".
-export interface OwnerQ { n?: number; group?: string; text_he: string; default_he?: string; reason_he?: string; evidence?: string; node_ids?: string[]; decided_today?: string[]; decided?: unknown; status?: string; answer?: unknown }
+export interface OwnerQ { n?: number; group?: string; title_he?: string; text_he: string; default_he?: string; reason_he?: string; evidence?: string; node_ids?: string[]; decided_today?: string[]; decided?: unknown; status?: string; answer?: unknown }
 
 const KSHORT: Record<string, string> = { site: "אתר", container: "קונטיינר", timer: "משימה מתוזמנת", "user-timer": "משימה מתוזמנת", workflow: "תהליך אוטומטי", script: "סקריפט" };
 const PLURAL: Record<string, [string, boolean]> = { "משימה מתוזמנת": ["משימות אוטומטיות", true], "תהליך אוטומטי": ["תהליכים אוטומטיים", false], קונטיינר: ["קונטיינרים", false], אתר: ["כתובות", true], סקריפט: ["סקריפטים", false] };
@@ -22,8 +22,9 @@ export const qFor = (map: SystemMap | null | undefined, id: string) => openQs(ma
 
 const liveIn = (n: SystemNode, m: Model) => (m.inbound[n.id] || []).filter((f) => m.N[f]?.state === "works").length;
 
-/** What is at stake, in words: the consequence first, the technical question only in the fold. */
+/** What is at stake, in words: the question in plain words when we wrote one, else the consequence; the technical question only in the fold. */
 export function qConsequence(q: OwnerQ, m: Model): string {
+  if (q.title_he) return q.title_he;
   const left = qLeft(q, m);
   if (!left.length) return q.text_he;
   if (left.length === 1) {

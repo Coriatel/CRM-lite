@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useLoad } from "../useLoad";
 import { MgLoading, MgNotice } from "../MgState";
 import { getSystem, type SystemMap } from "./systemApi";
-import { buildModel } from "./model";
+import { buildModel, title } from "./model";
 import { allQs, openQs, qConsequence, qLeft } from "./questions";
 import { itemHref, SystemHead } from "./SystemHead";
 import { Bidi } from "./MgmtSystemPage";
@@ -28,7 +28,7 @@ export function MgmtSystemDecide() {
       {m && all && (
         <>
           <p className="sy-s sy-lede">
-            <bdi>{qs.length}</bdi> החלטות פתוחות. ליד כל אחת: מה המצב, ומה אנחנו מציעים. שום דבר לא נמחק ולא נכבה בלי אישור שלך. עונים בשיחה עם Claude.
+            <bdi>{qs.length}</bdi> החלטות פתוחות, וליד כל אחת מה אנחנו מציעים. שום דבר לא נמחק ולא נכבה בלי אישור שלך. עונים בשיחה עם Claude, לפי המספר.
             {all.length > qs.length && <> <bdi>{all.length - qs.length}</bdi> שכבר הוכרעו לא מוצגות.</>}
           </p>
           {qs.length === 0 ? <p className="mg-panel sy-collect">אין החלטות פתוחות.</p> : (
@@ -39,14 +39,14 @@ export function MgmtSystemDecide() {
                 return (
                   <li key={`${q.n ?? i}-${q.text_he}`} className="sy-row sy-q">
                     <span className="sy-qa">{g?.name_he || q.group}{left.length > 1 && ` · ${left.length} דברים`}</span>
-                    <span className="sy-qt"><Bidi t={qConsequence(q, m)} /></span>
+                    <span className="sy-qt">{q.n != null && <><bdi>{q.n}</bdi>. </>}<Bidi t={qConsequence(q, m)} /></span>
                     {q.default_he && <span className="sy-qd">ההצעה: <b><Bidi t={q.default_he} /></b></span>}
                     <details className="sy-qx">
-                      <summary>השאלה המלאה והשמות הטכניים</summary>
+                      <summary>למה, ועל מה מדובר</summary>
                       <div>
-                        <span><Bidi t={q.text_he} /></span>
+                        {!q.title_he && <span><Bidi t={q.text_he} /></span>}
                         {q.reason_he && <span><Bidi t={q.reason_he} /></span>}
-                        {left.length > 0 && <ul>{left.slice(0, 24).map((n) => <li key={n.id}><Link to={itemHref(n.id)}><bdi className="sy-ltr">{n.name}</bdi></Link></li>)}</ul>}
+                        {left.length > 0 && <ul>{left.slice(0, 24).map((n) => <li key={n.id}><Link to={itemHref(n.id)}><Bidi t={title(n)} /></Link></li>)}</ul>}
                         {!!q.decided_today?.length && <span><bdi>{q.decided_today.length}</bdi> מתוך <bdi>{q.node_ids?.length ?? 0}</bdi> כבר הוכרעו היום.</span>}
                       </div>
                     </details>
