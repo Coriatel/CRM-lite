@@ -1,4 +1,4 @@
-import type { SystemMap, SystemNode } from "./systemApi";
+import type { SystemChange, SystemMap, SystemNode } from "./systemApi";
 
 // The same reading of the map as the approved mockup (v4d), so the built screens say the same things.
 export type StatusK = "ok" | "care" | "down" | "maint" | "off" | "priv" | "unk";
@@ -59,10 +59,18 @@ export function consequence(n: SystemNode, m: Model): string {
 
 export const whose = (n: SystemNode) => String(n.owner_label_he || "לא ידוע");
 
-export function groupStatus(g: Group, m: Model): { k: "ok" | "care" | "down"; p: SystemNode[] } {
-  const p = (g.node_ids || g.component_ids || []).map((id) => m.N[id]).filter(Boolean).filter(isProblem);
-  if (!p.length) return { k: "ok", p };
-  return { k: p.some((n) => n.kind === "site") ? "down" : "care", p };
+const HOURLY_GRACE = 3 * 36e5; // the scan runs every hour; after three with none, "works" is no longer a fact
+export const isOld = (m: Model, now = Date.now()) => now - +new Date(m.gen || 0) > HOURLY_GRACE;
+/** A status as it may be said now: from an old scan nothing is known to work. */
+export const saidNow = <K extends StatusK>(k: K, m: Model): K | "unk" => (k === "ok" && isOld(m) ? "unk" : k);
+
+const SERVES = ["site", "service", "container"]; // what people or other parts reach all the time; a failed scheduled run is "needs care"
+/** Works is said only when something in the area was measured as working; an area with only unmeasured parts is not known. */
+export function groupStatus(g: Group, m: Model): { k: "ok" | "care" | "down" | "unk"; p: SystemNode[] } {
+  const ns = (g.node_ids || g.component_ids || []).map((id) => m.N[id]).filter(Boolean), p = ns.filter(isProblem);
+  if (p.length) return { k: p.some((n) => SERVES.includes(n.kind)) ? "down" : "care", p };
+  const ks = ns.map((n) => nodeStatus(n).k);
+  return { k: ks.includes("unk") && !ks.includes("ok") ? "unk" : "ok", p };
 }
 
 /** The home screen's lists, in the mockup's order: what is broken, what waits for a decision, what is not checked. */
@@ -73,7 +81,7 @@ export function homeLists(m: Model) {
   const offAuto = m.nodes.filter((n) => nodeStatus(n).k === "off" && isAuto(n));
   const offNeeded = offAuto.filter((n) => (m.inbound[n.id] || []).some((f) => m.N[f]?.state === "works")).length;
   const offOther = m.nodes.filter((n) => nodeStatus(n).k === "off").length - offAuto.length;
-  const badGroups = m.groups.filter((g) => groupStatus(g, m).k !== "ok").length;
+  const badGroups = m.groups.filter((g) => groupStatus(g, m).p.length > 0).length;
   return { probs, parked, unk, offAuto: offAuto.length, offNeeded, offOther, badGroups };
 }
 
@@ -84,7 +92,8 @@ export function chapters(m: Model, map: SystemMap) {
   const list = [...(map.chapters || []), ...(rest.length ? [{ id: "rest", title_he: told.size ? "תחומים נוספים" : "כל התחומים", groups: rest }] : [])];
   return list.map((c) => {
     const groups = c.groups.map((id) => m.groups.find((g) => g.id === id)).filter((g): g is Group => !!g).map((g) => ({ g, s: groupStatus(g, m) }));
-    return { id: c.id, t: c.title_he, groups, bad: groups.filter((x) => x.s.k !== "ok").length };
+    const ks = groups.map((x) => x.s.k);
+    return { id: c.id, t: c.title_he, groups, k: ks.includes("down") ? "down" as const : ks.includes("care") ? "care" as const : ks.includes("unk") ? "unk" as const : "ok" as const, bad: groups.reduce((n, x) => n + x.s.p.length, 0) };
   });
 }
 
@@ -92,6 +101,44 @@ export function chapters(m: Model, map: SystemMap) {
 export const stateWord = (state: string | null | undefined) => nodeStatus({ id: "", kind: "", name: "", state: state ?? undefined }).k;
 
 export const daysBetween = (from: string | null | undefined, to: string | null) => (from ? Math.floor((+new Date(to || Date.now()) - +new Date(from)) / 864e5) : 0);
+
+const SAID: [string, StatusK, string, string][] = [
+  ["broke", "down", "הפסיק לעבוד", "הפסיקו לעבוד"],
+  ["back", "ok", "חזר לעבוד", "חזרו לעבוד"],
+  ["off", "off", "הופסק בכוונה", "הופסקו בכוונה"],
+  ["priv", "priv", "נסגר לציבור בכוונה", "נסגרו לציבור בכוונה"],
+  ["idle", "off", "נעצר, ואין בו צורך", "נעצרו, ואין בהם צורך"],
+  ["on", "ok", "הופעל", "הופעלו"],
+  ["added", "ok", "נוסף למערכת", "נוספו למערכת"],
+  ["gone", "off", "ירד מהמערכת", "ירדו מהמערכת"],
+  ["unk", "unk", "כבר לא נמדד", "כבר לא נמדדים"],
+];
+/** The last day in a few lines: the net change of each component (what came and went, or broke and was repaired, is not news), grouped by what happened. */
+export function dayChanges(all: SystemChange[], m: Model): { k: StatusK; t: string; names: string[] }[] {
+  const from = +new Date(m.gen || Date.now()) - 864e5;
+  const by = new Map<string, SystemChange[]>();
+  for (const c of all) if (+new Date(c.at) >= from) by.set(c.id, [c, ...(by.get(c.id) || [])]); // the list is newest first
+  const out: Record<string, SystemChange[]> = {};
+  for (const cs of by.values()) {
+    const a = cs[0], z = cs[cs.length - 1], n = m.N[z.id], to = n ? n.state : z.to; // what is true now, not the last line of the log
+    const was = stateWord(a.from), is = n ? nodeStatus(n).k : stateWord(to);
+    let g: string | null;
+    if (!n && /^קונטיינר בתחום/.test(String(z.title_he))) continue; // a passing container no one described: only in the full list
+    if (z.kind === "gone") g = a.kind === "added" ? null : "gone";
+    else if (a.kind === "added") g = "added";
+    else if (a.from === to || (was === is && was !== "down")) g = null;
+    else if (is === "down") g = n && isProblem(n) ? "broke" : "idle"; // stopped and nobody needs it: not a fault
+    else if (is === "ok") g = was === "off" || was === "priv" ? "on" : "back";
+    else g = is === "off" || is === "priv" ? is : "unk";
+    if (g) (out[g] ||= []).push(z);
+  }
+  const name = (c: SystemChange) => (m.N[c.id] ? title(m.N[c.id]) : String(c.title_he || c.name || c.id).replace(/\s*\(.*$/, ""));
+  const vague = (s: string) => /^קונטיינר בתחום/.test(s); // no one wrote what it is: named last
+  return SAID.filter(([g]) => out[g]).map(([g, k, one, many]) => {
+    const names = out[g].map(name).sort((p, q) => +vague(p) - +vague(q));
+    return { k, t: names.length === 1 ? `דבר אחד ${one}` : `${names.length} דברים ${many}`, names };
+  });
+}
 
 const TZ = "Asia/Jerusalem";
 const fD = new Intl.DateTimeFormat("he-IL", { timeZone: TZ, day: "numeric", month: "numeric" });

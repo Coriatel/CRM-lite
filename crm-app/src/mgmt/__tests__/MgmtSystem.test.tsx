@@ -30,7 +30,8 @@ import { MgmtSystemDecide } from "../system/MgmtSystemDecide";
 import { matches, openAt } from "../system/inventory";
 import type { SystemNode } from "../system/systemApi";
 import { itemHref } from "../system/SystemHead";
-import { buildModel, groupStatus, nodeStatus, title, W } from "../system/model";
+import { buildServices, headline, OUTCOMES, STOPS, SV, SVC } from "../system/services";
+import { buildModel, dayChanges, groupStatus, nodeStatus, title, W } from "../system/model";
 
 afterEach(() => {
   cleanup();
@@ -91,7 +92,7 @@ describe("System page (home)", () => {
   it("lists what is broken first, with its consequence and owner, in the owner's words", async () => {
     api.map = map();
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-    const broken = await screen.findByRole("list", { name: "מה מופרע" });
+    const broken = await screen.findByRole("list", { name: "מה צריך טיפול" });
     const text = broken.textContent || "";
     expect(text).toContain("אתר שנופל");
     expect(text).toContain("לא נפתח");
@@ -102,13 +103,12 @@ describe("System page (home)", () => {
     expect(text).not.toContain("חשבונות"); // owner 12.11: private on purpose, not broken
     expect(document.body.textContent).not.toContain("מושבת");
   });
-  it("parks retire candidates in a fold, and counts domains", async () => {
+  it("parks retire candidates in a fold, and counts what is not measured", async () => {
     api.map = map();
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
     await screen.findByText(/לא רצים, ומחכים לניקוי או להחלטה/);
     const body = document.body.textContent || "";
     expect(body).toContain("תהליך ישן");
-    expect(body).toMatch(/2\s*תחומים\.\s*אחד צריך טיפול,\s*ובשאר אין תקלה ידועה/);
     expect(body).toMatch(/1\s*דברים במצב „לא ידוע”/);
   });
   it("says what changed, newest first: what it was, when, and where; a removed thing is not a link", async () => {
@@ -116,25 +116,28 @@ describe("System page (home)", () => {
     const row = (id: string, x: object) => ({ at: now, id, title_he: id, group: "g2", kind: "state", from: "works", to: "failing", ...x });
     api.map = { ...m, changes: [row("b", { title_he: "אתר שנופל" }), row("new", { kind: "added", title_he: "כלי חדש", from: null, to: "works" }), row("old", { kind: "gone", title_he: "כלי ישן", to: null }), row("a", {}), row("c", {}), row("d", { title_he: "השישי" })] };
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-    const rows = Array.from((await screen.findByRole("list", { name: "מה השתנה" })).querySelectorAll("li"));
-    expect(rows).toHaveLength(5);
+    const rows = Array.from((await screen.findByRole("list", { name: "כל השינויים", hidden: true })).querySelectorAll("li"));
+    expect(rows).toHaveLength(6);
     expect(rows[0].textContent).toMatch(/לא עובד.*אתר שנופל.*קודם: עובד.*היום.*תחום עם תקלה/);
     expect(rows[0].querySelector("a")?.getAttribute("href")).toBe(itemHref("b"));
     expect(rows[1].textContent).toContain("נוסף למערכת");
     expect(rows[2].textContent).toContain("ירד מהמערכת");
     expect(rows[2].querySelector("a")).toBeNull();
-    expect(screen.getByText(/^עוד/).textContent).toMatch(/עוד\s*1\s*שינויים/);
+    const day = Array.from(screen.getByRole("list", { name: "מה השתנה מאתמול" }).querySelectorAll(":scope > li")).map((li) => li.textContent);
+    expect(day[0]).toMatch(/2 דברים הפסיקו לעבוד.*אתר שנופל · שירות נחוץ/); // "a" already works again, and "d" is retired: it went off
+    expect(day.join()).toContain("דבר אחד נוסף למערכת");
+    expect(day.join()).toContain("דבר אחד ירד מהמערכת");
   });
-  it("no change is said with its period, and a map from before the history says nothing", async () => {
+  it("no change is said, and a map from before the history says nothing", async () => {
     const m = map();
     api.map = { ...m, _meta: { ...m._meta, changes_since: m._meta.generated_at }, changes: [] };
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-    expect((await screen.findByRole("list", { name: "מה השתנה" })).textContent).toMatch(/לא נרשם שינוי מאז היום/);
+    expect((await screen.findByRole("list", { name: "מה השתנה מאתמול" })).textContent).toBe("שום דבר לא השתנה.");
     cleanup();
     api.map = map();
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-    await screen.findByRole("list", { name: "מה מופרע" });
-    expect(screen.queryByRole("list", { name: "מה השתנה" })).toBeNull();
+    await screen.findByRole("list", { name: "מה צריך טיפול" });
+    expect(screen.queryByRole("list", { name: "מה השתנה מאתמול" })).toBeNull();
   });
   it("shows the checks card in the map's own words: folded while things move, open when stuck, absent on an old map", async () => {
     const m = map(), at = m._meta.generated_at, rows = [{ k: "זמן רגיל", v: "17 דקות משליחת שינוי ועד אישור" }];
@@ -142,12 +145,13 @@ describe("System page (home)", () => {
       cleanup();
       api.map = status ? { ...m, ci: { at, status, rows } } : m;
       render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-      await screen.findByRole("list", { name: "מה מופרע" });
-      return screen.queryByText("הבדיקות לפני כל עדכון בנקודה שלי")?.nextElementSibling as HTMLDetailsElement | undefined;
+      await screen.findByRole("list", { name: "מה צריך טיפול" });
+      return screen.queryByText(/הבדיקות לפני כל עדכון בנקודה שלי/)?.closest("details") ?? undefined;
     };
     const care = await fold("care");
     expect(care?.open).toBe(false);
-    expect(care?.querySelector("summary")?.textContent).toMatch(/עובד, צריך טיפול.*נמדד היום/);
+    expect(care?.querySelector("summary")?.textContent).toContain("עובד, צריך טיפול");
+    expect(care?.textContent).toMatch(/נמדד היום/);
     expect(care?.querySelector("dl")?.textContent).toBe("זמן רגיל17 דקות משליחת שינוי ועד אישור");
     expect((await fold("down"))?.open).toBe(true);
     expect(await fold()).toBeUndefined();
@@ -164,7 +168,7 @@ describe("System page (home)", () => {
     expect(two.querySelector("summary")?.textContent).toContain("אחד צריך טיפול");
     expect(two.querySelectorAll("li")).toHaveLength(1);
     expect(two.textContent).toContain("אתר שנופל: לא נפתח");
-    expect([one.open, two.open]).toEqual([false, true]); // the area with the fault is in sight
+    expect([one.open, two.open]).toEqual([false, false]); // the fault itself is in the list of what needs care
     cleanup();
     api.map = { ...m, chapters: [{ id: "x", title_he: "מה שהלומדים פוגשים", groups: ["g1"] }] };
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
@@ -175,7 +179,8 @@ describe("System page (home)", () => {
     m.nodes.push(node("idle", { state: "not running", verdict: "candidate to retire", title_he: "כלי שפרש" }));
     api.map = { ...m, changes: [{ at: m._meta.generated_at, id: "idle", kind: "state", from: "works", to: "not running" }] };
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-    const text = (await screen.findByRole("list", { name: "מה השתנה" })).textContent;
+    const text = (await screen.findByRole("list", { name: "מה השתנה מאתמול" })).textContent;
+    expect(text).toContain("דבר אחד נעצר, ואין בו צורך");
     expect(text).toContain("לא רץ");
     expect(text).not.toContain("לא עובד עכשיו");
   });
@@ -184,7 +189,7 @@ describe("System page (home)", () => {
     (m.nodes[1] as Record<string, unknown>).reason_he = "הכתובת לא נמצאת";
     api.map = m;
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-    const text = (await screen.findByRole("list", { name: "מה מופרע" })).textContent || "";
+    const text = (await screen.findByRole("list", { name: "מה צריך טיפול" })).textContent || "";
     expect(text).toContain("הכתובת לא נמצאת");
     expect(text).not.toContain("לא נפתח");
   });
@@ -206,22 +211,105 @@ describe("System page (home)", () => {
     await screen.findByText(/נמדד/);
     expect(screen.queryByText(/הבדיקה הזאת ישנה/)).toBeNull();
   });
-  it("says what can be done now: an outcome is not fine while a part of its chain is broken", async () => {
+  const h1 = () => screen.findByRole("heading", { level: 1 }).then((e) => (e.textContent || "").replace(/\s+/g, " "));
+  // A map in which every named service and every area of the four routes was measured as working.
+  const whole = () => {
     const m = map();
-    m.nodes.push(node("site:give.merkazneshama.co.il", { state: "failing", title_he: "עמוד התרומה", failing_since: m._meta.generated_at }));
-    api.map = m;
-    render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-    const out = await screen.findByRole("list", { name: "מה אפשר לעשות עכשיו" });
-    const rows = Array.from(out.querySelectorAll("li")).map((li) => li.textContent || "");
-    expect(rows).toHaveLength(4);
-    const give = rows.find((r) => r.includes("תרומה הופכת להכנסה")) || "";
-    expect(give).toContain(W.down);
-    expect(give).toContain("עמוד התרומה: לא נפתח");
-    expect(rows.find((r) => r.includes("שאלה מקבלת תשובה"))).toContain("לא נבדק");
-    const broken = (await screen.findByRole("list", { name: "מה מופרע" })).textContent || "";
+    const ids = [...new Set(SVC.flatMap((s) => [...(s.ids || []), ...(s.crit || []), ...(s.g ? [`svc:${s.g}`] : [])]))];
+    return {
+      ...m,
+      nodes: [...m.nodes, ...ids.map((id) => node(id, { kind: id.split(":")[0] === "site" ? "site" : "service", state: "works", title_he: `חלק ${id}` }))],
+      groups: [...m.groups, ...SVC.filter((s) => s.g).map((s) => ({ id: s.g!, name_he: s.t, node_ids: [`svc:${s.g}`, `job:${s.g}`, ...(s.crit || [])] }))],
+    };
+  };
+  const home = (x: object) => { cleanup(); api.map = x; render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>); };
+  it("the headline answers whether the system works: a stopped outcome, a site that is down, all well, or not known", async () => {
+    const m = whole(), fine = m.nodes.filter((n) => n.id !== "b");
+    home({ ...m, nodes: [...m.nodes.filter((n) => n.id !== "site:give.merkazneshama.co.il"), node("site:give.merkazneshama.co.il", { state: "failing", title_he: "עמוד התרומה", failing_since: m._meta.generated_at })] });
+    await waitFor(async () => expect(await h1()).toContain("יש תקלה במסלול התרומות"));
+    const broken = screen.getByRole("list", { name: "מה צריך טיפול" }).textContent || "";
     expect(broken).toMatch(/עמוד התרומה.*מאז היום/);
-    expect(broken).toContain("עבר בהצלחה לאחרונה: לא ידוע");
-    expect(broken).toContain("משפיע על: תרומה הופכת להכנסה");
+    expect(broken).not.toContain("לא ידוע");
+    expect(broken).toContain("פוגע במסלול: תרומה הופכת להכנסה");
+    home(m);
+    await waitFor(async () => expect(await h1()).toContain("אתר שנופל לא נפתח"));
+    home({ ...m, nodes: fine });
+    await waitFor(async () => expect(await h1()).toBe("המערכת עובדת"));
+    expect(document.body.textContent).toContain("דבר אחד צריך טיפול.");
+    home({ ...m, nodes: fine, _meta: { generated_at: new Date(Date.now() - 5 * 36e5).toISOString() } });
+    await waitFor(async () => expect(await h1()).toContain("לא ידוע מה המצב עכשיו"));
+    expect(document.body.textContent).not.toContain("המערכת עובדת");
+  });
+  it("never says that the system works while a service of a route failed or was not measured", async () => {
+    const m = whole(), fine = m.nodes.filter((n) => n.id !== "b");
+    const withState = (id: string, state: string) => ({ ...m, nodes: fine.map((n) => (n.id === id ? { ...n, state } : n)) });
+    const says = (nodes: unknown[]) => { const model = buildModel({ ...m, nodes } as never); return headline(buildServices(model, []), 0).t; };
+    const crit = OUTCOMES.flatMap((o) => SVC.filter((s) => s.o === o.id).flatMap((s) => s.crit || []).map((id) => [id, o.stop] as const));
+    expect(crit.length).toBeGreaterThan(20);
+    for (const [id, stop] of crit) { // every critical part by itself, while all the others work
+      expect([id, says(withState(id, "failing").nodes)]).toEqual([id, stop]);
+      expect([id, says(withState(id, "unknown").nodes)]).toEqual([id, "לא ידוע אם הכול עובד"]);
+      expect([id, says(fine.filter((n) => n.id !== id))]).toEqual([id, "לא ידוע אם הכול עובד"]);
+      expect([id, says(withState(id, "maintenance").nodes)]).toEqual([id, "המערכת עובדת"]);
+    }
+    for (const id of ["svc:nekuda", "svc:itaruta-library", "ext:youtube", "ext:vimeo"]) expect([id, says(withState(id, "failing").nodes)]).toEqual([id, "המערכת עובדת"]); // needs care, and stops nobody
+    home(withState("sys-unit:nekuda-edge", "maintenance")); // stopped on purpose: no alarm, and it is said
+    await waitFor(async () => expect(await h1()).toBe("המערכת עובדת"));
+    expect(document.body.textContent).toContain("הופסק בכוונה: נקודה שלי.");
+    cleanup(); // a failed part next to a critical part that was not measured: the station names the failure
+    api.map = { ...m, nodes: fine.map((n) => (n.id === "user-unit:itaruta-library-docker" ? { ...n, state: "unknown" } : n.id === "svc:itaruta-library" ? { ...n, state: "failing" } : n)) };
+    render(<MemoryRouter initialEntries={["/m/system/map?o=lesson&s=lib"]}><MgmtSystemMap /></MemoryRouter>);
+    const st = await screen.findByRole("region", { name: "ספריית אתערותא" });
+    expect(st.textContent).toMatch(/חלק svc:itaruta-library: .*חלק חיוני אחר בתחנה לא נבדק מכאן/);
+    expect(document.body.textContent).toContain("תחנה אחת צריכה טיפול.");
+    for (const id of ["ext:takbull", "sys-unit:nekuda-bff"]) {
+      home(withState(id, "unknown"));
+      await waitFor(async () => expect(await h1()).toBe("לא ידוע אם הכול עובד"));
+      expect(document.body.textContent).toContain("אין כרגע תוצאת בדיקה של");
+    }
+    home({ ...m, nodes: fine.filter((n) => n.id !== "ext:takbull") }); // the part is gone from the map: not known, never "works"
+    await waitFor(async () => expect(await h1()).toBe("לא ידוע אם הכול עובד"));
+    home({ ...m, nodes: [...fine, node("job:nekuda", { kind: "timer", state: "failing" })] }); // a failed scheduled run needs care and stops nothing
+    await waitFor(async () => expect(await h1()).toBe("המערכת עובדת"));
+  });
+  it("an old scan: its real day, no green dots, and the routes do not say that they work", async () => {
+    const m = { ...whole(), _meta: { generated_at: new Date(Date.now() - 49 * 36e5).toISOString() } };
+    home({ ...m, _meta: { generated_at: new Date(Date.now() - 5 * 36e5).toISOString() } });
+    await screen.findByText("המערכת לפי תחומים");
+    expect(document.querySelectorAll(".sy-area > summary > .sy-dot-ok")).toHaveLength(0);
+    for (const at of [m, { ...m, _meta: { generated_at: new Date(Date.now() - 5 * 36e5).toISOString() } }]) {
+      cleanup(); api.map = at;
+      render(<MemoryRouter initialEntries={["/m/system/map"]}><MgmtSystemMap /></MemoryRouter>);
+      await screen.findByRole("list", { name: "התחנות: השיעור מגיע ללומדים" });
+      expect(document.body.textContent).not.toMatch(/כל התחנות עובדות/);
+      expect(document.querySelectorAll(".sy-route > li > .sy-dot-ok")).toHaveLength(0);
+      expect(document.querySelectorAll(".sy-st-ok")).toHaveLength(0);
+    }
+  });
+  it("the changes tell what is true now, and an intentional stop is called that", () => {
+    const now = new Date().toISOString();
+    const m = buildModel({ _meta: { generated_at: now }, edges: [], groups: [], nodes: [
+      { id: "a", kind: "container", name: "a", state: "works", title_he: "ממשק" }, { id: "b", kind: "container", name: "b", state: "off on purpose", title_he: "ניסוי" },
+    ] });
+    const ch = (id: string, to: string) => ({ at: now, id, kind: "state" as const, from: "works", to });
+    expect(dayChanges([ch("a", "failing"), ch("b", "off on purpose")], m).map((d) => [d.t, d.names])).toEqual([["דבר אחד הופסק בכוונה", ["ניסוי"]]]);
+  });
+  it("a question without a plain title is shown as the question itself, with its reason", async () => {
+    home({ ...map(), questions: [{ n: 1, text_he: "לתקן אותה או להפסיק אותה?", reason_he: "היא נכשלת בכל לילה.", default_he: "לתקן", node_ids: ["a"] }] });
+    expect((await screen.findByRole("region", { name: "מחכה לך" })).textContent).toMatch(/לתקן אותה או להפסיק אותה\?.*היא נכשלת בכל לילה.*ההצעה: לתקן/);
+  });
+  it("what waits for the owner is first, with one button; with none it says so, and an old map says nothing", async () => {
+    const q = (n: number, x = {}) => ({ n, title_he: `שאלה ${n}`, text_he: "t", default_he: "להשאיר", ...x });
+    home({ ...map(), questions: [q(1, { status: "decided" }), q(2), q(3)] });
+    const box = await screen.findByRole("region", { name: "מחכה לך" });
+    expect(box.textContent).toMatch(/שאלה 2.*ההצעה: להשאיר.*ועוד החלטה אחת אחריה/);
+    expect(screen.getByRole("link", { name: "להחליט" }).getAttribute("href")).toBe("/m/system/decide");
+    home({ ...map(), questions: [] });
+    expect((await screen.findByRole("region", { name: "מחכה לך" })).textContent).toContain("אין כרגע החלטה שמחכה לך");
+    expect(screen.queryByRole("link", { name: "להחליט" })).toBeNull();
+    home(map());
+    await screen.findByRole("list", { name: "מה צריך טיפול" });
+    expect(screen.queryByRole("region", { name: "מחכה לך" })).toBeNull();
   });
   it("shows only the high security findings, and a security failure does not hide the rest", async () => {
     api.map = map();
@@ -237,7 +325,7 @@ describe("System page (home)", () => {
     cleanup();
     api.secFail = 503;
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-    await screen.findByRole("list", { name: "מה מופרע" });
+    await screen.findByRole("list", { name: "מה צריך טיפול" });
     await screen.findByText(/ממצאי האבטחה לא נטענו/);
   });
   it("403 is worded as no permission, not as an error", async () => {
@@ -276,7 +364,7 @@ describe("System list (כל מה שיש במערכת)", () => {
     expect(count()).toContain("מציג 4 מתוך 4");
     const titles = Array.from(document.querySelectorAll(".sy-cards summary .sy-t")).map((e) => e.textContent);
     expect(titles[0]).toContain("אתר שנופל");
-    expect(document.querySelector('a[href="/m/system"]')?.textContent).toBe("תמונת מצב");
+    expect(document.querySelector('a[href="/m/system"] .sy-d')?.textContent).toBe("תמונת מצב");
   });
   it("saved view, whose chips and search narrow the list", async () => {
     api.map = { _meta: { generated_at: new Date().toISOString() }, nodes, edges: [], groups: [] };
@@ -519,7 +607,7 @@ describe("System item sheet", () => {
   it("home rows link to the sheet", async () => {
     api.map = data();
     render(<MemoryRouter><MgmtSystemPage /></MemoryRouter>);
-    const broken = await screen.findByRole("list", { name: "מה מופרע" });
+    const broken = await screen.findByRole("list", { name: "מה צריך טיפול" });
     expect(broken.querySelector("a")?.getAttribute("href")).toBe(itemHref(id));
   });
 });
@@ -542,22 +630,42 @@ describe("System map (list form)", () => {
         </Routes>
       </MemoryRouter>,
     );
-  it("starts from the four outcomes; a broken key service marks its outcome down", async () => {
+  it("starts from one route, with the four a tap away; a broken key service marks its route down", async () => {
     api.map = data();
-    at("/m/system/map?det=1");
-    const list = await screen.findByRole("list", { name: "התוצאות" });
-    const rows = Array.from(list.querySelectorAll("li")).map((li) => li.textContent || "");
-    expect(rows).toHaveLength(4);
-    expect(rows.find((r) => r.includes("תרומה הופכת להכנסה"))).toContain(W.down);
-    expect(list.querySelector('a[href="/m/system/map?o=donation"]')).toBeTruthy();
+    at("/m/system/map?det=1"); // the old address of the list form
+    const nav = await screen.findByRole("navigation", { name: "המסלולים" });
+    const tabs = Array.from(nav.querySelectorAll("a"));
+    expect(tabs).toHaveLength(4);
+    expect(tabs[0].getAttribute("aria-current")).toBe("true");
+    expect(tabs.find((t) => t.getAttribute("href") === "/m/system/map?o=donation")?.textContent).toContain(W.down);
+    expect(screen.getByRole("list", { name: "התחנות: השיעור מגיע ללומדים" }).querySelectorAll(":scope > li")).toHaveLength(7);
+    expect(screen.getByRole("list", { name: "עוד דרכים להסתכל" }).querySelector('a[href="/m/system/map?ly=struct"]')).toBeTruthy();
   });
-  it("an outcome shows its chain with verified and unverified links; a service shows what depends on it", async () => {
+  it("every service of the chart is a station of exactly one route, so no component's link leads nowhere", () => {
+    const st = Object.entries(STOPS).flatMap(([o, ps]) => ps.map((p) => `${o}:${p.id}`));
+    expect([...st].sort()).toEqual(SVC.map((s) => `${s.o}:${s.id}`).sort());
+  });
+  it("a station that works after a stopped one says that it waits; a tap opens a station, a second one closes it", async () => {
+    const d = data();
+    api.map = { ...d, nodes: d.nodes.map((n) => (n.id === "ext:takbull" ? { ...n, state: "works" } : n)) };
+    at("/m/system/map?o=donation");
+    const chain = await screen.findByRole("list", { name: "התחנות: תרומה הופכת להכנסה" });
+    const li = chain.querySelectorAll(":scope > li");
+    expect(li[0].textContent).toContain(W.down);
+    expect(li[1].textContent).toContain("מחכה לתחנה שנעצרה");
+    fireEvent.click(li[1].querySelector("a")!);
+    const open = await screen.findByRole("region", { name: SV.tak.t });
+    expect(open.textContent).toContain("מי עושה את העבודה");
+    fireEvent.click(screen.getByRole("list", { name: "התחנות: תרומה הופכת להכנסה" }).querySelector('a[aria-expanded="true"]')!);
+    await waitFor(() => expect(screen.queryByRole("region", { name: SV.tak.t })).toBeNull());
+  });
+  it("an open station shows its verified and unverified links, and what is wrong with it", async () => {
     api.map = data();
     at("/m/system/map?o=donation&s=give");
-    const chain = await screen.findByRole("list", { name: "השירותים של תרומה הופכת להכנסה" });
+    const chain = await screen.findByRole("list", { name: "התחנות: תרומה הופכת להכנסה" });
     expect(chain.textContent).toContain("עמוד התרומה גובה דרך תקבול");
-    expect(chain.textContent).not.toMatch(/גובה דרך תקבול · עוד לא אימתנו/);
-    expect(chain.textContent).toMatch(/מודיע על תשלום אל.*עוד לא אימתנו/);
+    expect(chain.textContent).not.toMatch(/גובה דרך תקבולעוד לא אימתנו/);
+    expect(chain.textContent).toMatch(/לומדים תורמים דרך עמוד התרומהעוד לא אימתנו/);
     const focus = screen.getByRole("region", { name: "עמוד התרומה" });
     expect(focus.textContent).toContain("עמוד התרומה: לא נפתח");
   });
@@ -586,9 +694,9 @@ describe("System map: the drawn atlas (S7b)", () => {
         </Routes>
       </MemoryRouter>,
     );
-  it("is the default: five areas from above, the five layers, and the list form one link away", async () => {
+  it("five areas from above, the five layers, and the routes one link away", async () => {
     api.map = data();
-    at("/m/system/map");
+    at("/m/system/map?ly=struct");
     const box = await screen.findByTestId("atlas");
     expect(box.querySelectorAll("[data-z]")).toHaveLength(5);
     expect(box.querySelectorAll("svg.sy-al > path")).toHaveLength(1);
@@ -596,7 +704,7 @@ describe("System map: the drawn atlas (S7b)", () => {
     expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual(["מבנה", "מצב", "מסלולים", "של מי", "קומות"]);
     expect(box.querySelector('[data-z="reach"]')?.textContent).toContain("תקלה אחת");
     expect(box.querySelector('[data-z="learn"]')?.textContent).toContain("נקודה שלי");
-    expect(document.querySelector('a[href="/m/system/map?det=1"]')).toBeTruthy();
+    expect(document.querySelector('a.sy-backlink[href="/m/system/map"]')).toBeTruthy();
     expect(screen.getByRole("complementary", { name: "מבט על" }).textContent).toContain("עמוד התרומה");
   });
   it("an area opens its domains; the crumbs go back up", async () => {
@@ -605,7 +713,7 @@ describe("System map: the drawn atlas (S7b)", () => {
     const box = await screen.findByTestId("atlas");
     const dom = Array.from(box.querySelectorAll("a")).find((a) => a.getAttribute("href") === "/m/system/map?z=reach&d=crm");
     expect(dom?.textContent).toContain("אנשי קשר");
-    expect(screen.getByRole("navigation", { name: "איפה אני במפה" }).querySelector('a[href="/m/system/map"]')).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "איפה אני במפה" }).querySelector('a[href="/m/system/map?ly=struct"]')).toBeTruthy();
   });
   it("only the נקודה שלי domain links to its automatic test report", async () => {
     api.map = data();
@@ -623,7 +731,7 @@ describe("System map: the drawn atlas (S7b)", () => {
     const box = await screen.findByTestId("atlas");
     expect(box.querySelector('[data-z="reach"] .sy-steps')?.textContent).toContain("עמוד התרומה");
     expect(box.querySelector('[data-z="agents"]')?.className).toContain("sy-off");
-    expect(screen.getByRole("link", { name: /התרשים המפורט/ }).getAttribute("href")).toBe("/m/system/map?o=donation");
+    expect(screen.getByRole("link", { name: "המסלול הזה, תחנה אחר תחנה" }).getAttribute("href")).toBe("/m/system/map?o=donation");
     r.unmount();
     at("/m/system/map?ly=whose&pw=%D7%A2%D7%93%D7%99");
     const b2 = await screen.findByTestId("atlas");
@@ -724,6 +832,23 @@ describe("System map: access and security segments", () => {
     const items = Array.from(f.querySelectorAll(":scope > li")).map((li) => li.textContent || "");
     expect(items[0]).toContain("ממצא דחוף");
     expect((screen.getByRole("list", { name: "שכבות ההגנה" }).textContent || "")).toContain("פעילה");
+  });
+});
+
+describe("the last day's changes", () => {
+  const now = new Date().toISOString(), ago = (h: number) => new Date(Date.now() - h * 36e5).toISOString();
+  const m = buildModel({ _meta: { generated_at: now }, edges: [], groups: [], nodes: ["a", "b", "c"].map((id) => ({ id, kind: "site", name: id, state: "works", title_he: `אתר ${id}` })) });
+  const st = (id: string, from: string, to: string, at = now) => ({ id, at, kind: "state", from, to });
+  it("says the net change only: broke and was repaired, or came and went, is not news", () => {
+    expect(dayChanges([st("a", "failing", "works"), st("a", "works", "failing", ago(2))], m)).toEqual([]);
+    expect(dayChanges([{ ...st("z", "works", ""), kind: "gone" }, { ...st("z", "", "works", ago(3)), kind: "added" }], m)).toEqual([]);
+    expect(dayChanges([st("b", "works", "failing", ago(30))], m)).toEqual([]); // older than a day
+  });
+  it("groups by what happened", () => {
+    expect(dayChanges([st("a", "failing", "works"), st("b", "failing", "works"), st("c", "off on purpose", "works")], m)).toEqual([
+      { k: "ok", t: "2 דברים חזרו לעבוד", names: ["אתר a", "אתר b"] },
+      { k: "ok", t: "דבר אחד הופעל", names: ["אתר c"] },
+    ]);
   });
 });
 
