@@ -27,7 +27,8 @@ import { MgmtSystemAll } from "../system/MgmtSystemAll";
 import { MgmtSystemItem } from "../system/MgmtSystemItem";
 import { MgmtSystemMap } from "../system/MgmtSystemMap";
 import { MgmtSystemDecide } from "../system/MgmtSystemDecide";
-import { matches } from "../system/inventory";
+import { matches, openAt } from "../system/inventory";
+import type { SystemNode } from "../system/systemApi";
 import { itemHref } from "../system/SystemHead";
 import { buildModel, groupStatus, nodeStatus, title, W } from "../system/model";
 
@@ -395,12 +396,21 @@ describe("System item sheet", () => {
     at(itemHref(id));
     await screen.findByRole("heading", { level: 1, name: /מסלול בדיקה/ });
     const body = document.body.textContent || "";
+    expect(screen.getByRole("link", { name: /כל הריצות שלו ב-Windmill/ }).getAttribute("href")).toContain("/runs/f/media_pipeline/x?");
     for (const t of ["מה זה עושה ולמי זה עוזר", "צריך אותו?", "מצב עכשיו", "מקומו במסלול השירות", "של מי", "רץ אוטומטית ואיפה בשרת", "מזהה, תאריכים ומקורות"]) expect(body).toContain(t);
     expect(body).toContain("נכשל מאז");
     expect(body).toContain("כל שעה");
     const dep = screen.getAllByRole("link", { name: "אתר שתלוי בו" })[0];
     expect(dep.getAttribute("href")).toBe(itemHref("site:a"));
     expect(screen.getByRole("link", { name: "תחום בדיקה" }).getAttribute("href")).toBe("/m/system/all?g=g1");
+  });
+  it("links to the part itself: a site's address, the runs of a Windmill process, nothing for the rest", () => {
+    const at = (n: object) => openAt(n as SystemNode)?.href;
+    expect(at({ id: "site:a", kind: "site", address: { url: "https://a.example.org/" } })).toBe("https://a.example.org/");
+    expect(at({ id: "site:a", kind: "site", address: { url: "javascript:alert(1)" } })).toBeUndefined();
+    expect(at({ id: "windmill:flow:f/media_pipeline/x", kind: "workflow" })).toBe("https://windmill.konena.com/runs/f/media_pipeline/x?workspace=admins");
+    expect(at({ id: "windmill:schedule:f/host/y", kind: "workflow" })).toBe("https://windmill.konena.com/runs?schedule_path=f%2Fhost%2Fy&workspace=admins");
+    expect(at({ id: "user-unit:z", kind: "user-timer" })).toBeUndefined();
   });
   it("section 7: a site's entry and the account it runs as come from the access data, the registries from the map", async () => {
     const d = data();

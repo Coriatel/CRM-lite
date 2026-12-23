@@ -33,3 +33,5 @@ RULES.md check:
 Blurry-eyes check: a title, one white card, one closed row.
 
 Critic round 1 (fresh, on the screenshots): a green "עובד" next to "no longer needed" was misleading, so that state is now neutral grey "פועל, אבל כבר אין בו צורך"; the short id moved into the technical part; the card is capped at 46rem on a desktop.
+
+Addition 2026-12-23: one link under the state line opens the part itself, a site's address or the run history of a Windmill process. Same link style as the map's back links (44px target), only where there is something to open. It is an action and says where it goes. Drawn at 360 / 390 / 430 / 1280, no horizontal scroll.

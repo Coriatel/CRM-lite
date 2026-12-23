@@ -36,6 +36,15 @@ export function checkedBy(s: unknown): string {
   if (v.startsWith("health capability")) return "בדיקת הבריאות של התחום";
   return "בדיקה אחרת";
 }
+/** Where the part itself can be opened: a site's own address, or the run history of a Windmill process. */
+export function openAt(n: SystemNode): { href: string; label: string } | null {
+  const url = String(obj(n.address)?.url || "");
+  if (n.kind === "site" && url.startsWith("https://")) return { href: url, label: "לפתוח את האתר" };
+  const w = /^windmill:(flow|script|schedule):(f\/.+)$/.exec(n.id);
+  if (!w) return null;
+  const runs = w[1] === "schedule" ? `?schedule_path=${encodeURIComponent(w[2])}&` : `/${w[2].split("/").map(encodeURIComponent).join("/")}?`;
+  return { href: `https://windmill.konena.com/runs${runs}workspace=admins`, label: "כל הריצות שלו ב-Windmill" };
+}
 /** What the part serves in the owner's vision ("תורם ל"); [] when the map does not say. */
 export function contrib(n: SystemNode): string[] {
   let v: unknown = n.contributes_to;
