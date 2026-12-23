@@ -91,7 +91,7 @@ CATALOG = {
     "tank/data/devuser-backup": ("עותק תיקיות העבודה", "backup", "עותק נוסף של מה שהיה בדיסק המערכת"),
     "tank/incus": ("מכונות בדיקה", "use", "כאן נבדק כל עדכון לפני שהוא עולה לאתר"),
     "tank/incus/containers/ci": ("מכונת הבדיקות", "use", ""), "tank/incus/containers/adi-env": ("הסביבה של עדי", "use", ""),
-    "snapshots": ("נקודות שחזור", "backup", "מאפשרות לחזור אחורה. גם מה שנמחק נשאר כאן, בדרך כלל עוד כחצי יום"),
+    "snapshots": ("נקודות שחזור", "backup", "מאפשרות לחזור אחורה. מה שנמחק תופס כאן מקום עוד חצי יום עד כמה חודשים, לפי האזור"),
     # external disk
     "/mnt/storage/mn-home-media": ("חומרי מקור של וידאו ושמע", "done", "המקור של הסרטים וההקלטות. עותק יחיד לחלק מהם, לא מוחקים"),
     "/mnt/storage/backups": ("הגיבוי היומי", "backup", "העבודה, האתרים והנתונים, מוצפן, בכל לילה. יש גם עותק בדרייב"),
@@ -211,7 +211,7 @@ def read_marks():
     """{path: (state, note)} from storage-mark, the agents' own word on what is finished and what is not."""
     out = {}
     try:
-        with open(MARKS, encoding="utf-8") as f:
+        with open(MARKS, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
                     r = json.loads(line)
@@ -292,7 +292,7 @@ def picture(disks):
             todo.append(f"{d['name']}: לא להתחיל בו העתקות או התקנות גדולות עד שיתפנה מקום.")
         kinds = by_kind(d["parts"])
         if d["id"] != "external" and kinds.get("done", 0) >= 5 * GB:
-            todo.append(f"{d['name']}: {size(kinds['done'])} של עבודה גמורה מועמדים לעבור לכונן החיצוני.")
+            todo.append(f"{d['name']}: {size(kinds['done'])} של עבודה גמורה ועותקים ישנים. כדאי לבדוק מה מהם אפשר להעביר או למחוק.")
         if kinds.get("temp", 0) >= 20 * GB:
             todo.append(f"{d['name']}: {size(kinds['temp'])} זמניים. כדאי לבדוק מה מהם כבר לא נחוץ.")
     ext = next((d for d in disks if d["id"] == "external"), None)

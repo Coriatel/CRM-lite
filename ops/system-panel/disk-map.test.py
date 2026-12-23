@@ -70,7 +70,9 @@ class T(unittest.TestCase):
         self.assertIn("אין מדידה קודמת", t); self.assertIn("לא ידוע", t); self.assertNotIn("/data:", t)
 
     def test_every_part_gets_a_name_a_kind_and_a_line(self):
-        with open(dm.MARKS, "w") as f:
+        with open(dm.MARKS, "wb") as f:
+            f.write(b"\xff\xfe\n[]\nnull\n")       # an agent's damaged line must not stop the root scan
+        with open(dm.MARKS, "a") as f:
             f.write("broken\n" + json.dumps({"path": "/data/scratch/cc-tmp/r1", "state": "done", "note": "בדיקות של עדכון 30"}) + "\n"
                     + json.dumps({"path": "/data/scratch/cc-tmp/r2", "state": "active", "note": "english"}) + "\n")
         kids = [{"id": f"/data/scratch/cc-tmp/{n}", "bytes": 2*G} for n in ("r1", "r2", "my-venv", "x")]
