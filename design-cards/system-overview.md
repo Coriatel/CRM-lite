@@ -76,3 +76,10 @@ Blurry-eyes check: one big line, then one card, then short lists with dots on on
 - Each outcome names its critical parts (`crit` in `services.ts`), chosen by each part's own "if it stops". Only they decide the headline: one stopped = the outcome is down; one missing or unmeasured = "לא ידוע אם הכול עובד". Any other failure needs care and does not raise the alarm.
 - A failed run of an automatic step does not mark the next stations as waiting.
 - From an old scan the atlas, the full list and the checks card do not say "עובד" either.
+
+### After the third review (2026-12-23)
+- Vimeo is no longer a critical part: by its own card, existing lessons keep playing when it stops. A failure there needs care and does not raise the headline.
+- New invoices (Takbull) and the books are critical parts of the donation route: without them a donation does not become income.
+- A station with a failed part and an unmeasured critical part names the failure, and says that the other part was not measured.
+- A critical part stopped on purpose raises no alarm, and the line under "המערכת עובדת" says what was stopped.
+- WhatsApp stays critical: by its card, the owner's alerts stop with it.

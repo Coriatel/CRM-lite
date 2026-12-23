@@ -5,7 +5,7 @@ import { MgLoading, MgNotice } from "../MgState";
 import { getSystem, type SystemMap, type SystemNode } from "./systemApi";
 import { buildModel, consequence, isOld, nodeStatus, saidNow, title, W, when, type Model, type StatusK } from "./model";
 import { KSHORT } from "./inventory";
-import { buildServices, downstream, heldAfter, OC, OLD_S, OLD_T, OUTCOMES, outcomeStatus, outcomesOf, STOPS, SV, SVC, svcStatus, type Services } from "./services";
+import { buildServices, downstream, heldAfter, OC, OLD_S, OLD_T, OUTCOMES, outcomeStatus, outcomesOf, shownK, STOPS, SV, SVC, svcStatus, type Services } from "./services";
 import { itemHref, SystemHead } from "./SystemHead";
 import { qCount } from "./questions";
 import { Bidi, Dot, St, Whose } from "./MgmtSystemPage";
@@ -32,7 +32,7 @@ const nStop = (n: number, one: string, many: string) => (n === 1 ? `תחנה א�
 /** The route in one line. "Works" is said only of what is measured. */
 function routeLine(x: Services, oid: string): string {
   if (isOld(x.m)) return `${OLD_T}. ${OLD_S}`;
-  const s = outcomeStatus(x, OC[oid]), ks = STOPS[oid].map((p) => svcStatus(x, SV[p.id]).k);
+  const s = outcomeStatus(x, OC[oid]), ks = STOPS[oid].map((p) => shownK(svcStatus(x, SV[p.id])));
   const bad = ks.filter((k) => k === "care" || k === "down").length, unk = ks.filter((k) => k === "unk").length;
   if (s.k === "down") return `${OC[oid].stop}.`;
   if (bad) return `${nStop(bad, "צריכה טיפול", "צריכות טיפול")}.`;
@@ -41,7 +41,7 @@ function routeLine(x: Services, oid: string): string {
 
 function Route({ x, m, oid, sel }: { x: Services; m: Model; oid: string; sel: string | null }) {
   const stops = STOPS[oid];
-  const k = Object.fromEntries(stops.map((p) => [p.id, svcStatus(x, SV[p.id]).k]));
+  const k = Object.fromEntries(stops.map((p) => [p.id, shownK(svcStatus(x, SV[p.id]))]));
   const held = heldAfter(x, stops, stops.filter((p) => k[p.id] === "down").map((p) => p.id));
   const first = useRef<HTMLLIElement>(null);
   useEffect(() => { first.current?.scrollIntoView?.({ block: "nearest" }); }, []); // arriving from a component's page: its station is in sight
@@ -76,12 +76,12 @@ function Route({ x, m, oid, sel }: { x: Services; m: Model; oid: string; sel: st
 }
 
 function Summary({ x, m, id, o }: { x: Services; m: Model; id: string; o: string | null }) {
-  const s = SV[id], z = svcStatus(x, s), ds = downstream(x, id), outs = outcomesOf(x, id);
+  const s = SV[id], z = svcStatus(x, s), k = shownK(z), ds = downstream(x, id), outs = outcomesOf(x, id);
   const near = x.links.filter((l) => l.a === id || l.b === id);
-  const imp = z.k === "ok"
+  const imp = k === "ok"
     ? `אם זה ייפסק${ds.length ? `, ייפגעו: ${ds.map((y) => y.t).join(", ")}. ובסוף` : ""}: ${outs.map((y) => y.stop).join(", ")}.`
-    : z.k === "unk" ? `לא נבדק מכאן. אם זה לא עובד, ייפגעו: ${(ds.length ? ds : [s]).map((y) => y.t).join(", ")}.`
-    : `${z.p.map((n) => pStat(n, m)).join("; ")}. תלויים בו: ${ds.map((y) => y.t).join(", ") || "אף שירות במפה"}.`;
+    : k === "unk" ? `לא נבדק מכאן. אם זה לא עובד, ייפגעו: ${(ds.length ? ds : [s]).map((y) => y.t).join(", ")}.`
+    : `${z.p.map((n) => pStat(n, m)).join("; ")}. תלויים בו: ${ds.map((y) => y.t).join(", ") || "אף שירות במפה"}.${z.k === "unk" ? " חלק חיוני אחר בתחנה לא נבדק מכאן." : ""}`;
   const ns = members(x, id).filter((n) => nodeStatus(n).k !== "off").sort((a, b) => SO[nodeStatus(a).k] - SO[nodeStatus(b).k]);
   return (
     <section className="mg-panel sy-inside" aria-label={s.t}>

@@ -17,7 +17,7 @@ export const SVC: Svc[] = [
     crit: ["site:itaruta.merkazneshama.co.il", "sys-unit:transcriptor-api", "container:yafutsu-db", "user-unit:itaruta-library-docker"] },
   { id: "nek", o: "lesson", t: "נקודה שלי", s: "האתר שבו הלומדים לומדים", g: "nekuda",
     crit: ["site:nekuda.merkazneshama.co.il", "sys-unit:nekuda-edge", "sys-unit:nekuda-bff", "container:nekuda-production-directus-1", "container:nekuda-production-postgres-1"] },
-  { id: "vid", o: "lesson", t: "Vimeo ו־YouTube", s: "מנגנים את הווידאו של השיעורים", ids: ["ext:vimeo", "ext:youtube"], ext: 1, crit: ["ext:vimeo"] },
+  { id: "vid", o: "lesson", t: "Vimeo ו־YouTube", s: "מנגנים את הווידאו של השיעורים", ids: ["ext:vimeo", "ext:youtube"], ext: 1 },
   { id: "mon", o: "owner", t: "ניטור ובריאות", s: "בודק כל הזמן שהמערכת עובדת", g: "monitoring" },
   { id: "rep", o: "owner", t: "דיווחים אליך", s: "בוקר, שבוע ותקלות", g: "owner-reports", crit: ["sys-unit:mn-os-health-notify"] },
   { id: "tg", o: "owner", t: "טלגרם", s: "ערוץ ההתראות אליך", ids: ["ext:telegram"], ext: 1, crit: ["ext:telegram"] },
@@ -28,9 +28,9 @@ export const SVC: Svc[] = [
   { id: "claude", o: "ai", t: "Claude", s: "מודל השפה שכותב ועונה", ids: ["ext:anthropic"], ext: 1, crit: ["ext:anthropic"] },
   { id: "give", o: "donation", t: "עמוד התרומה", s: "שם תורמים, גם מתוך נקודה שלי", ids: ["site:give.merkazneshama.co.il", "user-unit:donations"], crit: ["site:give.merkazneshama.co.il", "user-unit:donations"] },
   { id: "tak", o: "donation", t: "תקבול", s: "חברת הסליקה שגובה את התשלום", ids: ["ext:takbull"], ext: 1, crit: ["ext:takbull"] },
-  { id: "hook", o: "donation", t: "קליטת התשלום", s: "תהליך אוטומטי שרושם כל תשלום", ids: ["n8n:takbul-webhook-001", "n8n:takbul-newinvoice-001"], crit: ["n8n:takbul-webhook-001"] },
+  { id: "hook", o: "donation", t: "קליטת התשלום", s: "תהליך אוטומטי שרושם כל תשלום", ids: ["n8n:takbul-webhook-001", "n8n:takbul-newinvoice-001"], crit: ["n8n:takbul-webhook-001", "n8n:takbul-newinvoice-001"] },
   { id: "crm", o: "donation", t: "רשימת התורמים (CRM)", s: "אנשי הקשר, התורמים והקבלות", ids: ["container:hycrm-directus", "container:hycrm-directus-db"], crit: ["container:hycrm-directus", "container:hycrm-directus-db"] },
-  { id: "books", o: "donation", t: "הנהלת החשבונות", s: "הספרים של העמותה", ids: ["container:heshbonot"] },
+  { id: "books", o: "donation", t: "הנהלת החשבונות", s: "הספרים של העמותה", ids: ["container:heshbonot"], crit: ["container:heshbonot"] },
 ];
 const LINK_DEFS: [string, string, string, Link["ty"]][] = [
   ["rec", "pipe", "שולח הקלטות אל", "f"], ["pipe", "stt", "מעביר לתמלול", "f"], ["stt", "sum", "שולח תמלול אל", "f"], ["sum", "lib", "מפרסם סיכום ב", "f"],
@@ -106,6 +106,9 @@ export function svcStatus(x: Services, s: Svc): { k: "ok" | "care" | "down" | "u
   return ns.some((n) => nodeStatus(n).k === "ok") ? { k: "ok", p: [] } : { k: "unk", p: [] };
 }
 
+/** What a station shows: a part that failed is said even when another part of the station was not measured. */
+export const shownK = (z: ReturnType<typeof svcStatus>) => (z.k === "unk" && z.p.length ? "care" : z.k);
+
 export const svcOf = (x: Services, n: SystemNode) => SVC.filter((s) => x.sets[s.id].has(n.id));
 
 // What stops if this service stops: data flows forward (a -> b); a "uses" link spreads backward (b stops -> a stops);
@@ -157,5 +160,6 @@ export function headline(x: Services, open: number, now = Date.now()): { k: "ok"
   if (sites.length) return { k: "down", t: sites.length === 1 ? `${title(sites[0])} לא נפתח` : `${sites.length} אתרים לא נפתחים`, s: care };
   const blind = OUTCOMES.flatMap((o) => outcomeStatus(x, o).unkKey);
   if (blind.length) return { k: "unk", t: "לא ידוע אם הכול עובד", s: [`אין כרגע תוצאת בדיקה של ${blind.map((s) => s.t).join(", ")}.`, care].filter(Boolean).join(" ") };
-  return { k: "ok", t: "המערכת עובדת", s: care };
+  const paused = SVC.filter((s) => (s.crit || []).some((i) => ["maint", "off"].includes(nodeStatus(x.m.N[i]).k)));
+  return { k: "ok", t: "המערכת עובדת", s: [paused.length ? `הופסק בכוונה: ${paused.map((s) => s.t).join(", ")}.` : "", care].filter(Boolean).join(" ") };
 }

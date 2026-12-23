@@ -252,7 +252,16 @@ describe("System page (home)", () => {
       expect([id, says(fine.filter((n) => n.id !== id))]).toEqual([id, "לא ידוע אם הכול עובד"]);
       expect([id, says(withState(id, "maintenance").nodes)]).toEqual([id, "המערכת עובדת"]);
     }
-    for (const id of ["svc:nekuda", "svc:itaruta-library", "ext:youtube", "n8n:takbul-newinvoice-001"]) expect([id, says(withState(id, "failing").nodes)]).toEqual([id, "המערכת עובדת"]); // needs care, and stops nobody
+    for (const id of ["svc:nekuda", "svc:itaruta-library", "ext:youtube", "ext:vimeo"]) expect([id, says(withState(id, "failing").nodes)]).toEqual([id, "המערכת עובדת"]); // needs care, and stops nobody
+    home(withState("sys-unit:nekuda-edge", "maintenance")); // stopped on purpose: no alarm, and it is said
+    await waitFor(async () => expect(await h1()).toBe("המערכת עובדת"));
+    expect(document.body.textContent).toContain("הופסק בכוונה: נקודה שלי.");
+    cleanup(); // a failed part next to a critical part that was not measured: the station names the failure
+    api.map = { ...m, nodes: fine.map((n) => (n.id === "user-unit:itaruta-library-docker" ? { ...n, state: "unknown" } : n.id === "svc:itaruta-library" ? { ...n, state: "failing" } : n)) };
+    render(<MemoryRouter initialEntries={["/m/system/map?o=lesson&s=lib"]}><MgmtSystemMap /></MemoryRouter>);
+    const st = await screen.findByRole("region", { name: "ספריית אתערותא" });
+    expect(st.textContent).toMatch(/חלק svc:itaruta-library: .*חלק חיוני אחר בתחנה לא נבדק מכאן/);
+    expect(document.body.textContent).toContain("תחנה אחת צריכה טיפול.");
     for (const id of ["ext:takbull", "sys-unit:nekuda-bff"]) {
       home(withState(id, "unknown"));
       await waitFor(async () => expect(await h1()).toBe("לא ידוע אם הכול עובד"));
