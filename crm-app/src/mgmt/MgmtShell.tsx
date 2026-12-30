@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { Inbox, Users, CheckSquare, Heart, Activity, Flag } from "lucide-react";
+import { Inbox, Users, CheckSquare, Heart, Activity, Flag, Megaphone } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { MgLoading } from "./MgState";
 import { systemAvailable } from "./system/systemApi";
@@ -15,6 +15,7 @@ export const MG_NAV = [
 ];
 // Shown only when the owner-only API answers this session (the server is the gate; this only hides the tabs).
 export const MG_PLAN = { to: "/m/plan", label: "תוכנית 2027", short: "תוכנית", Icon: Flag };
+export const MG_DIST = { to: "/m/distribution", label: "הפצה", short: "הפצה", Icon: Megaphone };
 export const MG_SYSTEM = { to: "/m/system", label: "מערכת", short: "מערכת", Icon: Activity };
 
 export function MgmtShell() {
@@ -28,7 +29,7 @@ export function MgmtShell() {
       cancelled = true;
     };
   }, []);
-  const nav = system ? [...MG_NAV, MG_PLAN, MG_SYSTEM] : MG_NAV;
+  const nav = system ? [...MG_NAV, MG_DIST, MG_PLAN, MG_SYSTEM] : MG_NAV;
   return (
     <div className="mg">
       <header className="mg-topbar">
