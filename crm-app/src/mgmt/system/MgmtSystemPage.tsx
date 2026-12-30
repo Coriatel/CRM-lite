@@ -14,7 +14,7 @@ export const Dot = ({ k, w }: { k: StatusK; w?: string }) => <span className={`s
 export const St = ({ k }: { k: StatusK }) => <span className={`sy-st sy-st-${k}`}>{W[k]}</span>;
 
 // Hebrew that may carry Latin names or numbers: isolate every Latin/digit run so order and parentheses stay right.
-const RUN = /([A-Za-z0-9/](?:[A-Za-z0-9.:/_\-@+%#=]*[A-Za-z0-9])?(?:[ ,]+[A-Za-z0-9/](?:[A-Za-z0-9.:/_\-@+%#=]*[A-Za-z0-9])?)*)/;
+const RUN = /([A-Za-z0-9/](?:[A-Za-z0-9.:/_\-@+%#=]*[A-Za-z0-9])?%?(?:[ ,]+[A-Za-z0-9/](?:[A-Za-z0-9.:/_\-@+%#=]*[A-Za-z0-9])?%?)*)/;
 export const Bidi = ({ t }: { t: string }) => <>{String(t).split(RUN).map((p, i) => (i % 2 ? <bdi key={i}>{p}</bdi> : <Fragment key={i}>{p}</Fragment>))}</>;
 
 // A value in words: "לא ידוע" in the soft grey, an inferred-from-domain prefix in grey, Latin runs isolated.
