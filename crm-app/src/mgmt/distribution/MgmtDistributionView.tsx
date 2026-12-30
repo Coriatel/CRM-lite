@@ -2,8 +2,8 @@ import { useParams } from "react-router-dom";
 import { Bidi } from "../system/MgmtSystemPage";
 import { MgNotice } from "../MgState";
 import { dm, today } from "../plan/plan";
-import { CHANNEL, channels, dayOf, lastDay, planned, published, shift, type Dist, type Out } from "./distribution";
-import { DistBack, Head, N, Where, WithDist, titleOf } from "./DistParts";
+import { CHANNEL, channels, dayOf, lastDay, listNote, planned, published, shift, type Dist, type Out } from "./distribution";
+import { DistBack, Head, ListNote, N, SentTo, Where, WithDist, titleOf } from "./DistParts";
 
 const Unknown = ({ t = "לא ידוע" }: { t?: string }) => <span className="di-unk">{t}</span>;
 const Cell = ({ v, name }: { v: number | null; name: string }) => <span className="di-cell">{v == null ? <Unknown /> : <b><N v={v} /></b>}<span>{name}</span></span>;
@@ -13,7 +13,7 @@ function ItemRow({ o }: { o: Out }) {
   return (
     <li className="sy-row">
       <span className="sy-t"><Bidi t={titleOf(o)} /></span>
-      <span className="sy-s"><Where o={o} />{o.of != null && o.of > 1 && <>, נשלח ל־<bdi>{o.of}</bdi> קבוצות</>}</span>
+      <span className="sy-s"><Where o={o} /><SentTo o={o} /></span>
       <span className="di-cells"><Cell v={o.seen} name={o.unit} /><Cell v={o.entry} name="נכנסו" /><Cell v={o.lesson} name="התחילו שיעור" /></span>
       {split && <span className="sy-s">{o.parts.map((p) => `${CHANNEL[p.channel] ?? p.channel} ${p.n ?? "לא נמדד"}`).join(", ")}</span>}
       {o.parts.some((p) => p.link) && <span className="di-links">{o.parts.filter((p) => p.link).map((p) => <a key={p.channel} href={p.link!} target="_blank" rel="noreferrer">לפתוח ב{CHANNEL[p.channel] ?? p.channel}</a>)}</span>}
@@ -29,6 +29,7 @@ function Items({ d }: { d: Dist }) {
     <>
       <Head d={d} title="כל הפרסומים" />
       <div className="pl-col">
+        <ListNote t={listNote(d)} />
         <p className="sy-s di-lede">״לא ידוע״ בכניסות: הקישור בפרסום לא היה מסומן, ולכן אי אפשר לדעת מי הגיע ממנו.</p>
         {parts.map(([h, a]) => a.length > 0 && <section key={h}><h2 className="sy-sec"><span><Bidi t={h} /></span></h2><ul className="mg-panel sy-rows" aria-label={h}>{a.map((o) => <ItemRow key={o.key} o={o} />)}</ul></section>)}
         {old.length > 0 && <details className="mg-panel sy-fold di-old"><summary><span>ישנים יותר <span className="sy-n"><bdi>{old.length}</bdi></span></span></summary><ul className="sy-rows">{old.map((o) => <ItemRow key={o.key} o={o} />)}</ul></details>}
@@ -51,6 +52,7 @@ function Next({ d }: { d: Dist }) {
   return (
     <>
       <Head d={d} title="מה מתוכנן" />
+      <ListNote t={listNote(d)} />
       {rows.length ? (
         <ul className="mg-panel sy-rows pl-col" aria-label="מה מתוכנן">
           {rows.map((r) => (

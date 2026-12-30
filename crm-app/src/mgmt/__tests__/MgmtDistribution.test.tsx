@@ -75,14 +75,38 @@ describe("distribution numbers", () => {
   });
   it("does not compare with a week that was counted differently, and dates a source that did not answer", () => {
     const d = dist();
-    expect(step(d, "entry").notes).toEqual(["שבוע קודם 8"]);
+    expect(step(d, "entry").notes).toEqual(["לא כולל מי שהגיע בלי קישור מסומן", "שבוע קודם 8"]);
     n(d).direct_since = "2027-01-05";
-    expect(step(d, "entry").notes).toEqual(["מ־5.1 נספרים גם מי שהגיעו בלי קישור מסומן"]);
+    expect(step(d, "entry").notes).toEqual(["מ־5.1 נספרים גם מי שהגיע בלי קישור מסומן"]);
     d.sources.facebook = { ok: false, at: "2027-01-08T06:50+02:00" };
     expect(step(d, "views").notes).toContain("פייסבוק לא נקרא הבוקר, נכון ל־8.1");
     d.youtube!.growth = { since: "2027-01-09", views: 30 };
     expect(step(d, "views")).toMatchObject({ v: 530, name: "צפיות בפייסבוק וביוטיוב" });
     expect(step(d, "views").notes).toContain("יוטיוב 30 מ־9.1");
+  });
+  it("does not claim more than was measured: unmarked guests, a hidden step before the stop, lessons that are not counted", () => {
+    const d = dist();
+    expect(step(d, "entry").notes[0]).toBe("לא כולל מי שהגיע בלי קישור מסומן");
+    expect(step(d, "lesson_start").stop).toBe("נעצרים כאן או בשלב שלפני");
+    d.not_measured.push({ id: "drive_lessons", what: "", fix: "" });
+    expect(step(d, "lesson_start").notes).toContain("שיעורים מ־Google Drive לא נספרים");
+    n(d).first_screen = { since: "2026-12-20", entries: 10, pressed: { lesson: 3 }, left_without: 7 }; n(d).d7!.tap_lesson = { wa: 3 };
+    expect(step(d, "lesson_start").stop).toBe("כאן נעצרים");
+    d.sources.youtube = { ok: false, at: "2027-01-08T06:50+02:00" };
+    expect(step(d, "views").notes).toContain("יוטיוב לא נקרא הבוקר, נכון ל־8.1");
+    n(d).d7!.lesson_start = { wa: 1 }; n(d).d7!.signup_sent = { wa: 1 };
+    expect(answer(d)).toBe("שיעור אחד התחיל השבוע, ונשלחה בקשת הרשמה אחת");
+  });
+  it("counts recipients where a message had no groups, opens the post more people saw, and leaves a never seen channel unknown", () => {
+    const d = dist();
+    d.items = [item({ film_id: "9", numbers: { views: 5 }, link: "https://example.org/small" }), item({ film_id: "9", numbers: { views: 50 }, link: "https://example.org/big" }),
+      item({ kind: "message", title: "הודעה", channel: "whatsapp", groups: 0, numbers: { groups_read: 0, read: 3 } })];
+    const [film, message] = published(d);
+    expect([film.seen, film.parts[0].link]).toEqual([55, "https://example.org/big"]);
+    expect(message).toMatchObject({ seen: 3, unit: "נמענים פתחו", of: 0 });
+    n(d).src_seen = ["root", "wa"];
+    const rows = Object.fromEntries(channels(d).map((r) => [r.id, r]));
+    expect([rows.itra.entry, rows.site.entry, rows.whatsapp.seen]).toEqual([null, 6, null]);
   });
   it("adds up one film over its posts, and keeps unknown apart from zero", () => {
     const [film, message, lesson] = published(dist());
@@ -108,7 +132,7 @@ describe("distribution screens", () => {
     expect(screen.getByText(/ימים, עד/).textContent).toBe("הפצה, 7 ימים, עד אתמול 9.1");
     const rows = within(screen.getByRole("list", { name: "הדרך מהפרסום לשיעור" })).getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector(".di-n, .di-none")?.textContent)).toEqual(["500", "20", "10", "עוד לא נמדד", "0", "0"]);
-    expect(rows.filter((r) => r.textContent?.includes("כאן נעצרים"))).toHaveLength(1);
+    expect(rows.filter((r) => r.textContent?.includes("נעצרים כאן או בשלב שלפני"))).toHaveLength(1);
     expect(within(screen.getByRole("list", { name: "מה יצא" })).getAllByRole("listitem").map((r) => r.querySelector(".di-t")?.textContent)).toEqual(["סרט א", "הודעה לקבוצות", "שיעור"]);
   });
   it("says when the numbers stopped updating", async () => {
@@ -116,6 +140,13 @@ describe("distribution screens", () => {
     at("/m/distribution");
     expect((await screen.findByText(/לא התעדכנו מאז/)).textContent).toBe("המספרים לא התעדכנו מאז 10.1.");
     expect(screen.getByText(/ימים, עד/).textContent).toBe("הפצה, 7 ימים, עד 9.1");
+  });
+  it("says when the lists are older than the numbers", async () => {
+    (api.dist as Dist).items_at = "2027-01-08T06:50+02:00";
+    at("/m/distribution");
+    expect(await screen.findByText(/הרשימה נכונה/)).toBeTruthy();
+    cleanup(); at("/m/distribution/planned");
+    expect((await screen.findByText(/הרשימה נכונה/)).textContent).toBe("הרשימה נכונה ל־8.1");
   });
   it("shows every item with unknown in words, the old ones folded", async () => {
     at("/m/distribution/items");

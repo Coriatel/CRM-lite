@@ -31,5 +31,8 @@ export function Head({ d, title, week }: { d: Dist; title: string; week?: boolea
 export const N = ({ v }: { v: number }) => <bdi>{v.toLocaleString("en-US")}</bdi>;
 export const Where = ({ o }: { o: Out }) => <><bdi>{dm(o.day)}</bdi>, {heList(o.parts.map((p) => CHANNEL[p.channel] ?? p.channel))}</>;
 
+export const SentTo = ({ o }: { o: Out }) => (o.of != null && o.of > 1 ? <>, נשלח ל־<bdi>{o.of}</bdi> קבוצות</> : null);
+export const ListNote = ({ t }: { t: string }) => (t ? <p className="sy-s di-lede"><Bidi t={t} /></p> : null);
+
 /** "הודעה" alone says nothing: the builder never copies a message's words, so the screen says to whom it went. One spelling of Itra on every screen. */
 export const titleOf = (o: Out) => (o.title === "הודעה" && (o.of ?? 0) > 1 ? "הודעה לקבוצות" : o.title.replace(/^עיטרא/, "עטרא"));

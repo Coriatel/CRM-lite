@@ -15,7 +15,7 @@ export interface Dist {
   updated: string; items_at?: string | null;
   sources: Record<string, { ok: boolean; at: string | null }>;
   labels?: { tap?: Record<string, string> };
-  nekuda?: { steps_seen?: string[]; direct_since?: string | null; d7?: Table; prev7?: Table; first_screen?: { since: string; entries: number; pressed: Record<string, number>; left_without: number } | null };
+  nekuda?: { steps_seen?: string[]; src_seen?: string[]; direct_since?: string | null; d7?: Table; prev7?: Table; first_screen?: { since: string; entries: number; pressed: Record<string, number>; left_without: number } | null };
   facebook?: { d7?: { views?: number | null; followers?: number | null; new_follows?: number | null } };
   youtube?: { subscribers?: number; growth?: { since: string | null; views: number | null } };
   itra?: { d7: Span; prev7: Span };
@@ -38,12 +38,14 @@ export function shift(day: string, n: number) {
 }
 /** The last whole day the numbers cover: the builder runs in the morning and leaves its own day out. */
 export const lastDay = (d: Dist) => shift(dayOf(d.updated), -1);
+/** The lists come from several readers at once: when one fails, both keep their last content. */
+export const listNote = (d: Dist) => (d.items_at === d.updated ? "" : d.items_at ? `הרשימה נכונה ל־${dm(dayOf(d.items_at))}` : "הרשימה עוד לא נקראה");
 export const isStale = (d: Dist, now: string) => dayOf(d.updated) < shift(now, -1);
 
 const sum = (t: Table | undefined, step: string, src?: string[]) => Object.entries(t?.[step] ?? {}).reduce((n, [s, v]) => (!src || src.includes(s) ? n + v : n), 0);
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 
-export interface Step { id: string; name: string; v: number | null; notes: string[]; none?: string; stop?: boolean }
+export interface Step { id: string; name: string; v: number | null; notes: string[]; none?: string; stop?: string }
 
 /** A source that did not answer this morning keeps its last numbers, and the row says from when. */
 function read(d: Dist, src: string, name = ""): string[] {
@@ -68,25 +70,27 @@ function pressed(d: Dist): Step {
 export function path(d: Dist): Step[] {
   const n = d.nekuda, fb = d.facebook?.d7, g = d.youtube?.growth, week = shift(lastDay(d), -6);
   const yt = g?.since ? num(g.views) : null, fbv = num(fb?.views);
-  const never = "עוד לא נקרא";
+  const never = "עוד לא נקרא", unlinked = n && !n.direct_since ? ["לא כולל מי שהגיע בלי קישור מסומן"] : [];
+  const drive = d.not_measured.some((x) => x.id === "drive_lessons") ? ["שיעורים מ־Google Drive לא נספרים"] : [];
   const guest = (step: string) => (n?.d7 ? sum(n.d7, step) : null);
   const prev = (step: string) => (n?.prev7 ? [`שבוע קודם ${sum(n.prev7, step)}`] : []);
   // A guest without a marked link is counted only since direct_since, so a week before it is not comparable.
-  const mixed = n?.direct_since && n.direct_since >= shift(week, -7) ? [`מ־${dm(n.direct_since)} נספרים גם מי שהגיעו בלי קישור מסומן`] : null;
+  const mixed = n?.direct_since && n.direct_since >= shift(week, -7) ? [`מ־${dm(n.direct_since)} נספרים גם מי שהגיע בלי קישור מסומן`] : null;
   const half = guest("watch_50"), second = guest("second_lesson");
   const rows: Step[] = [
     { id: "views", name: yt == null ? "צפיות בפייסבוק" : "צפיות בפייסבוק וביוטיוב", v: fbv == null && yt == null ? null : (fbv ?? 0) + (yt ?? 0), none: never,
-      notes: [...(yt == null ? ["יוטיוב יתווסף מהקריאה הבאה"] : [`פייסבוק ${fbv?.toLocaleString("en-US") ?? "לא נקרא"}`, `יוטיוב ${yt.toLocaleString("en-US")}${g!.since! > week ? ` מ־${dm(g!.since!)}` : ""}`]), ...read(d, "facebook", "פייסבוק ")] },
+      notes: [...(yt == null ? ["יוטיוב עוד לא נספר"] : [`פייסבוק ${fbv?.toLocaleString("en-US") ?? "לא נקרא"}`, `יוטיוב ${yt.toLocaleString("en-US")}${g!.since! > week ? ` מ־${dm(g!.since!)}` : ""}`]), ...read(d, "facebook", "פייסבוק "), ...read(d, "youtube", "יוטיוב ")] },
     { id: "itra", name: "פתחו את עטרא", v: num(d.itra?.d7.opens), none: never,
       notes: [...(d.itra ? [d.itra.prev7.since && d.itra.prev7.since > shift(week, -7) ? `שבוע קודם ${d.itra.prev7.opens}, נספר רק מ־${dm(d.itra.prev7.since)}` : `שבוע קודם ${d.itra.prev7.opens}`] : []), ...read(d, "itra")] },
-    { id: "entry", name: "נכנסו לנקודה שלי", v: guest("entry"), none: never, notes: [...(mixed ?? prev("entry")), ...read(d, "nekuda")] },
+    { id: "entry", name: "נכנסו לנקודה שלי", v: guest("entry"), none: never, notes: [...unlinked, ...(mixed ?? prev("entry")), ...read(d, "nekuda")] },
     pressed(d),
-    { id: "lesson_start", name: "התחילו שיעור", v: guest("lesson_start"), none: never, notes: [...(half ? [`הגיעו לחצי ${half}`] : []), ...(second ? [`המשיכו לשיעור נוסף ${second}`] : []), ...prev("lesson_start")] },
+    { id: "lesson_start", name: "התחילו שיעור", v: guest("lesson_start"), none: never, notes: [...(half ? [`הגיעו לחצי ${half}`] : []), ...(second ? [`המשיכו לשיעור נוסף ${second}`] : []), ...drive, ...prev("lesson_start")] },
     { id: "signup_sent", name: "ביקשו להירשם", v: guest("signup_sent"), none: never, notes: prev("signup_sent") },
   ];
   const guests = rows.slice(2);
   const stop = guests.findIndex((s, i) => s.v === 0 && guests.slice(0, i).some((x) => (x.v ?? 0) > 0));
-  if (stop > 0) guests[stop].stop = true;
+  // A step that is not measured hides where exactly people leave.
+  if (stop > 0) guests[stop].stop = guests[stop - 1].v == null ? "נעצרים כאן או בשלב שלפני" : "כאן נעצרים";
   return rows;
 }
 
@@ -100,12 +104,19 @@ export function answer(d: Dist): string {
   if (lesson.stop) return "נכנסים, אבל לא נספרה אף התחלת שיעור";
   const l = lesson.v === 1 ? "שיעור אחד התחיל השבוע" : `${lesson.v} שיעורים התחילו השבוע`;
   if (asked.stop) return `${l}, ועוד לא נשלחה בקשת הרשמה`;
-  return `${l}, ונשלחו ${asked.v} בקשות הרשמה`;
+  return asked.v === 1 ? `${l}, ונשלחה בקשת הרשמה אחת` : `${l}, ונשלחו ${asked.v} בקשות הרשמה`;
 }
 
 export interface Out {
-  key: string; title: string; day: string; parts: { channel: string; n: number | null; link: string | null }[];
+  key: string; title: string; day: string; parts: { channel: string; n: number | null; link: string | null; top: number }[];
   seen: number | null; unit: string; of: number | null; entry: number | null; lesson: number | null;
+}
+
+/** A private WhatsApp send has recipients and no groups. */
+function seenBy(x: Item): { n: number | null; unit: string } {
+  if (x.channel !== "whatsapp") return { n: num(x.numbers.views), unit: "צפיות" };
+  const groups = x.groups !== 0, n = num(groups ? x.numbers.groups_read : x.numbers.read);
+  return { n, unit: groups ? (n === 1 ? "קבוצה פתחה" : "קבוצות פתחו") : n === 1 ? "נמען פתח" : "נמענים פתחו" };
 }
 
 /** One row per film over all its posts; every other item is its own row. Newest first. */
@@ -113,12 +124,14 @@ export function published(d: Dist): Out[] {
   const by = new Map<string, Out>();
   d.items.forEach((x, i) => {
     const key = x.film_id ? `film-${x.film_id}` : `item-${i}`;
-    const wa = x.channel === "whatsapp";
-    const n = num(wa ? x.numbers.groups_read : x.numbers.views);
-    const o = by.get(key) ?? { key, title: x.title, day: dayOf(x.at), parts: [], seen: null, unit: wa ? (n === 1 ? "קבוצה פתחה" : "קבוצות פתחו") : "צפיות", of: wa ? x.groups ?? null : null, entry: null, lesson: null };
+    const { n, unit } = seenBy(x);
+    const o = by.get(key) ?? { key, title: x.title, day: dayOf(x.at), parts: [], seen: null, unit, of: x.channel === "whatsapp" ? x.groups ?? null : null, entry: null, lesson: null };
     const part = o.parts.find((p) => p.channel === x.channel);
-    if (part) part.n = part.n == null && n == null ? null : (part.n ?? 0) + (n ?? 0);
-    else o.parts.push({ channel: x.channel, n, link: x.link ?? null });
+    // Two posts of one film on one channel are one part; its link opens the one more people saw.
+    if (part) {
+      if (x.link && (n ?? 0) > part.top) Object.assign(part, { link: x.link, top: n ?? 0 });
+      part.n = part.n == null && n == null ? null : (part.n ?? 0) + (n ?? 0);
+    } else o.parts.push({ channel: x.channel, n, link: x.link ?? null, top: n ?? 0 });
     if (n != null) o.seen = (o.seen ?? 0) + n;
     if (x.nekuda) {
       o.entry = (o.entry ?? 0) + (x.nekuda.entry ?? 0);
@@ -147,18 +160,19 @@ export function planned(d: Dist, now: string): Next[] {
 
 export interface ChannelRow { id: string; name: string; seen: number | null; unit?: string; entry: number | null; lesson: number | null; none?: string }
 
-/** Where guests came from in the last seven whole days. Unknown is not zero: a post without a marked link hides who came from it. */
+/** Where guests came from in the last seven whole days. Unknown is not zero: a post without a marked link hides who came from it, and a channel nobody ever came from may simply have unmarked links. */
 export function channels(d: Dist): ChannelRow[] {
   const t = d.nekuda?.d7, from = shift(lastDay(d), -6);
   const recent = d.items.filter((x) => dayOf(x.at) >= from);
   const row = (id: string, name: string, seen: number | null, src: string[], over: Partial<ChannelRow> = {}): ChannelRow => {
-    const e = sum(t, "entry", src), hidden = !t || (e === 0 && recent.some((x) => x.channel === id && !x.code));
+    const e = sum(t, "entry", src), known = d.nekuda?.src_seen,
+      hidden = !t || (e === 0 && (recent.some((x) => x.channel === id && !x.code) || (!!known && !src.some((x) => known.includes(x)))));
     return { id, name, seen, entry: hidden ? null : e, lesson: hidden ? null : sum(t, "lesson_start", src), ...over };
   };
-  const groups = recent.filter((x) => x.channel === "whatsapp").map((x) => num(x.numbers.groups_read)).filter((x): x is number => x != null);
+  const groups = recent.filter((x) => x.channel === "whatsapp" && x.groups !== 0).map((x) => num(x.numbers.groups_read)).filter((x): x is number => x != null);
   const main = [
     row("facebook", "פייסבוק", num(d.facebook?.d7?.views), ["fb_page", "fb_group", "fb_story"]),
-    row("youtube", "יוטיוב", d.youtube?.growth?.since ? num(d.youtube.growth.views) : null, ["yt"], { none: "בקריאה הבאה" }),
+    row("youtube", "יוטיוב", d.youtube?.growth?.since ? num(d.youtube.growth.views) : null, ["yt"], { none: "עוד לא נספר" }),
     row("whatsapp", "וואטסאפ", groups.length ? Math.max(...groups) : null, ["wa"], { unit: "קבוצות" }),
     row("itra", "עטרא", num(d.itra?.d7.opens), ["itra"]),
     row("site", "האתר שלנו", null, ["root", "welcome"], { none: "אין" }),

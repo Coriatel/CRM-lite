@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Bidi } from "../system/MgmtSystemPage";
-import { answer, lastDay, path, planned, published, shift, type Dist, type Step } from "./distribution";
-import { Head, N, Where, WithDist, titleOf } from "./DistParts";
+import { answer, lastDay, listNote, path, planned, published, shift, type Dist, type Step } from "./distribution";
+import { Head, ListNote, N, SentTo, Where, WithDist, titleOf } from "./DistParts";
 
 const FIRST = 5;
 
@@ -10,7 +10,7 @@ function StepRow({ s, max }: { s: Step; max: number }) {
     <li className={s.stop ? "di-row di-stop" : "di-row"}>
       <span className="di-t">{s.name}</span>
       {s.v == null ? <span className="di-none">{s.none}</span> : <b className="di-n"><N v={s.v} /></b>}
-      {(s.stop || s.notes.length > 0) && <span className="di-s">{s.stop && <b>כאן נעצרים</b>}{s.notes.map((n) => <span key={n}><Bidi t={n} /></span>)}</span>}
+      {(s.stop || s.notes.length > 0) && <span className="di-s">{s.stop && <b>{s.stop}</b>}{s.notes.map((n) => <span key={n}><Bidi t={n} /></span>)}</span>}
       {!!s.v && <span className="di-bar" aria-hidden="true"><i style={{ inlineSize: `${Math.max(1, (s.v / max) * 100)}%` }} /></span>}
     </li>
   );
@@ -33,13 +33,14 @@ function Body({ d }: { d: Dist }) {
         </div>
         <div>
           <h2 className="sy-sec">מה יצא</h2>
+          <ListNote t={listNote(d)} />
           {recent.length ? (
             <ul className="mg-panel di-rows" aria-label="מה יצא">
               {recent.map((o) => (
                 <li className="di-row" key={o.key}>
                   <span className="di-t"><Bidi t={titleOf(o)} /></span>
                   <b className="di-n"><N v={o.seen!} /></b>
-                  <span className="di-s"><span><Where o={o} /></span></span>
+                  <span className="di-s"><span><Where o={o} /><SentTo o={o} /></span></span>
                   <span className="di-u">{o.unit}</span>
                 </li>
               ))}
