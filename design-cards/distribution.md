@@ -14,7 +14,7 @@ sketch: three rough phone sketches were shown; the owner chose A, "הדרך מה
 8. Typography: Heebo, the area's sizes. The only colour marks the step where guests stop.
 
 Honest numbers: "לא ידוע" and "עוד לא נמדד" are words, never zero. A source that did not answer this morning says from when its number is. A counter that is younger than a week says from when it counts. A week that was counted differently is not compared.
-What a number leaves out is said on its own row: entries without a marked link, lessons shown straight from Google Drive, a channel whose links were never seen ("לא ידוע", not zero), messages sent before links were marked. While the first press is not measured, the stop reads "נעצרים כאן או בשלב שלפני". Each list says when it was last read if that was not today.
+What a number leaves out is said on its own row: entries without a marked link, lessons shown straight from Google Drive, a channel whose links were never seen ("לא ידוע", not zero), messages sent before links were marked. While the first press is not measured, the stop reads "נעצרים כאן או בשלב הקודם". Each list says when it was last read if that was not today.
 Known and accepted: Facebook's views run up to the moment of reading, not to the end of yesterday. The card shadows are the panel's own and wait for its planned clean-up.
 States: loading, no permission, load failure with retry, numbers that stopped updating, nothing counted, a source never read, first press not measured / just started / counted, no step stops, planned hour passed, unknown address.
 Phone: this is the seventh tab. All seven labels fit at 360px; folding them belongs to the planned clean-up of the whole panel.

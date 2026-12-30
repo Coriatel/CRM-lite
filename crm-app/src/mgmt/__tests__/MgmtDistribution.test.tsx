@@ -87,7 +87,7 @@ describe("distribution numbers", () => {
   it("does not claim more than was measured: unmarked guests, a hidden step before the stop, lessons that are not counted", () => {
     const d = dist();
     expect(step(d, "entry").notes[0]).toBe("לא כולל מי שהגיע בלי קישור מסומן");
-    expect(step(d, "lesson_start").stop).toBe("נעצרים כאן או בשלב שלפני");
+    expect(step(d, "lesson_start").stop).toBe("נעצרים כאן או בשלב הקודם");
     d.not_measured.push({ id: "drive_lessons", what: "", fix: "" });
     expect(step(d, "lesson_start").notes).toContain("שיעורים מ־Google Drive לא נספרים");
     n(d).first_screen = { since: "2026-12-20", entries: 10, pressed: { lesson: 3 }, left_without: 7 }; n(d).d7!.tap_lesson = { wa: 3 };
@@ -103,6 +103,8 @@ describe("distribution numbers", () => {
       item({ kind: "message", title: "הודעה", channel: "whatsapp", groups: 0, numbers: { groups_read: 0, read: 3 } })];
     const [film, message] = published(d);
     expect([film.seen, film.parts[0].link]).toEqual([55, "https://example.org/big"]);
+    d.items = [item({ film_id: "9", numbers: { views: 50 }, link: undefined }), item({ film_id: "9", numbers: { views: 5 }, link: "https://example.org/only" })];
+    expect(published(d)[0].parts[0].link).toBe("https://example.org/only");
     expect(message).toMatchObject({ seen: 3, unit: "נמענים פתחו", of: 0 });
     n(d).src_seen = ["root", "wa"];
     const rows = Object.fromEntries(channels(d).map((r) => [r.id, r]));
@@ -132,7 +134,7 @@ describe("distribution screens", () => {
     expect(screen.getByText(/ימים, עד/).textContent).toBe("הפצה, 7 ימים, עד אתמול 9.1");
     const rows = within(screen.getByRole("list", { name: "הדרך מהפרסום לשיעור" })).getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector(".di-n, .di-none")?.textContent)).toEqual(["500", "20", "10", "עוד לא נמדד", "0", "0"]);
-    expect(rows.filter((r) => r.textContent?.includes("נעצרים כאן או בשלב שלפני"))).toHaveLength(1);
+    expect(rows.filter((r) => r.textContent?.includes("נעצרים כאן או בשלב הקודם"))).toHaveLength(1);
     expect(within(screen.getByRole("list", { name: "מה יצא" })).getAllByRole("listitem").map((r) => r.querySelector(".di-t")?.textContent)).toEqual(["סרט א", "הודעה לקבוצות", "שיעור"]);
   });
   it("says when the numbers stopped updating", async () => {

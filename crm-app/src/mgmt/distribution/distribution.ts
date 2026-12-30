@@ -90,7 +90,7 @@ export function path(d: Dist): Step[] {
   const guests = rows.slice(2);
   const stop = guests.findIndex((s, i) => s.v === 0 && guests.slice(0, i).some((x) => (x.v ?? 0) > 0));
   // A step that is not measured hides where exactly people leave.
-  if (stop > 0) guests[stop].stop = guests[stop - 1].v == null ? "נעצרים כאן או בשלב שלפני" : "כאן נעצרים";
+  if (stop > 0) guests[stop].stop = guests[stop - 1].v == null ? "נעצרים כאן או בשלב הקודם" : "כאן נעצרים";
   return rows;
 }
 
@@ -129,7 +129,7 @@ export function published(d: Dist): Out[] {
     const part = o.parts.find((p) => p.channel === x.channel);
     // Two posts of one film on one channel are one part; its link opens the one more people saw.
     if (part) {
-      if (x.link && (n ?? 0) > part.top) Object.assign(part, { link: x.link, top: n ?? 0 });
+      if (x.link && (!part.link || (n ?? 0) > part.top)) Object.assign(part, { link: x.link, top: n ?? 0 });
       part.n = part.n == null && n == null ? null : (part.n ?? 0) + (n ?? 0);
     } else o.parts.push({ channel: x.channel, n, link: x.link ?? null, top: n ?? 0 });
     if (n != null) o.seen = (o.seen ?? 0) + n;
