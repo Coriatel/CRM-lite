@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Bidi } from "../system/MgmtSystemPage";
-import { ActRow, Num, WithPlan } from "./PlanParts";
-import { allActs, dm, nextTarget, soon, today, type Kpi, type Plan } from "./plan";
+import { ActRow, Measured, Num, WithPlan } from "./PlanParts";
+import { allActs, dm, isOld, nextTarget, soon, today, type Kpi, type Plan } from "./plan";
 
 const FIRST = 6;
 
@@ -11,6 +11,7 @@ function Target({ k, p }: { k: Kpi; p: Plan }) {
     <span className="pl-to">
       <span className="pl-from">{k.now == null ? "עוד לא נמדד" : <>היום <b><Num v={k.now} k={k} /></b></>}</span>
       {t && <span>יעד <b><Num v={t.v} k={k} /></b> עד <bdi>{dm(t.by)}</bdi></span>}
+      {isOld(k, today()) && <span className="sy-s"><Measured k={k} /></span>}
     </span>
   );
 }
@@ -27,7 +28,7 @@ function Body({ p }: { p: Plan }) {
       <section className="mg-panel pl-north" aria-label={north.name}>
         <p className="pl-nname">{north.name}</p>
         <p className="pl-nrow"><b className="pl-big">{north.now == null ? "–" : <Num v={north.now} k={north} />}</b>{next && <span className="pl-ngoal">היעד הקרוב: <b><Num v={next.v} k={north} /></b> עד <bdi>{dm(next.by)}</bdi></span>}</p>
-        <p className="sy-s">{north.note && <><Bidi t={north.note} /> </>}<Bidi t={p.north_why} /></p>
+        <p className="sy-s">{north.auto && <><Measured k={north} /> </>}{north.note && <><Bidi t={north.note} /> </>}<Bidi t={p.north_why} /></p>
       </section>
       <div className="sy-home">
         <div>
@@ -55,7 +56,7 @@ function Body({ p }: { p: Plan }) {
           <ul className="mg-panel sy-rows">{p.docs.map((d) => <li className="sy-row" key={d.id}><Link className="sy-link sy-go pl-all" to={`/m/plan/doc/${d.id}`}><span className="sy-t"><Bidi t={d.name} /></span></Link></li>)}</ul>
         </div>
         <div>
-          <h2 className="sy-sec">חמישה יעדים <span className="sy-n sy-end">בוצעו <bdi>{acts.filter((a) => a.st === "done").length}</bdi> מתוך <bdi>{acts.length}</bdi> פעולות</span></h2>
+          <h2 className="sy-sec">היעדים <span className="sy-n sy-end">בוצעו <bdi>{acts.filter((a) => a.st === "done").length}</bdi> מתוך <bdi>{acts.length}</bdi> פעולות</span></h2>
           <ul className="mg-panel sy-rows" aria-label="היעדים">
             {p.goals.map((g) => (
               <li className="sy-row" key={g.id}>
@@ -68,7 +69,7 @@ function Body({ p }: { p: Plan }) {
             ))}
             <li className="sy-row"><Link className="sy-link sy-go pl-all" to="/m/plan/kpis"><span className="sy-t">כל המדדים והיעדים במסך אחד</span></Link></li>
           </ul>
-          <h2 className="sy-sec">ארבעה שלבים, אחד אחרי השני</h2>
+          <h2 className="sy-sec">השלבים, אחד אחרי השני</h2>
           <div className="mg-panel pl-pad">
             <ol className="sy-rows">
               {p.ladder.map((s, i) => (

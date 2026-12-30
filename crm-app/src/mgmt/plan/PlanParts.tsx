@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Bidi } from "../system/MgmtSystemPage";
 import { MgLoading, MgNotice } from "../MgState";
 import type { Loaded } from "../useLoad";
-import { dm, isLate, num, today, usePlan, type Act, type Kpi, type Plan } from "./plan";
+import { dm, isLate, isOld, num, today, usePlan, type Act, type Kpi, type Plan } from "./plan";
 import "../system/system.css";
 import "./plan.css";
 
@@ -21,6 +21,8 @@ const MONTH = ["ינו׳", "פבר׳", "מרץ", "אפר׳", "מאי", "יוני
 /** A number with its unit. The shekel sign stays outside the isolated run, so it reads after the number in Hebrew. */
 export const Num = ({ v, k }: { v: number; k: Kpi }) => <><bdi>{num(v, k)}</bdi>{k.unit === "₪" && "\u00a0₪"}</>;
 
+export const Measured = ({ k }: { k: Kpi }) => <>נמדד לאחרונה ב־<bdi>{dm(k.at)}</bdi>.</>;
+
 /** One line of numbers per measure: today, then the target for the end of each quarter. */
 export function KpiTable({ p, ids, brief, label }: { p: Plan; ids: string[]; brief?: boolean; label: string }) {
   const cell = (v: number | null, k: Kpi, none: string) => (v == null ? <span aria-label={none}>–</span> : <bdi>{num(v, k)}</bdi>);
@@ -35,6 +37,7 @@ export function KpiTable({ p, ids, brief, label }: { p: Plan; ids: string[]; bri
           <tbody key={id}>
             <tr className="pl-kn"><th scope="rowgroup" colSpan={5}><Bidi t={k.name} />{k.unit === "₪" && ", בשקלים"}</th></tr>
             <tr className="pl-kv"><td className="pl-now">{cell(k.now, k, "עוד לא נמדד")}</td>{k.q.map((v, i) => <td key={p.q_ends[i]}>{cell(v, k, "אין יעד")}</td>)}</tr>
+            {brief && isOld(k, today()) && <tr className="pl-kh"><td colSpan={5}><Measured k={k} /></td></tr>}
             {!brief && (
               <tr className="pl-kh"><td colSpan={5}>
                 {k.note && <><Bidi t={k.note} /> </>}<Bidi t={k.how} /> {k.auto ? <>נמדד לבד, לאחרונה ב־<bdi>{dm(k.at)}</bdi>.</> : k.now != null && <>עודכן ב־<bdi>{dm(k.at)}</bdi>.</>}

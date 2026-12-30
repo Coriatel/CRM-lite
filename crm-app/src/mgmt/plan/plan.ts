@@ -30,6 +30,9 @@ export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth
 export const dm = (iso: string) => `${+iso.slice(8, 10)}.${+iso.slice(5, 7)}`;
 export const num = (v: number, k: Kpi) => v.toLocaleString("en-US") + (k.unit === "%" ? "%" : "");
 
+/** A measured number whose source has not answered for over two days: the screen then says when it was measured. */
+export const isOld = (k: Kpi, day: string) => !!k.auto && Date.parse(day) - Date.parse(k.at) > 2 * 864e5;
+
 /** The nearest quarter end that has a target; null once the year is over. */
 export function nextTarget(k: Kpi, ends: string[], day: string): { v: number; by: string } | null {
   const i = ends.findIndex((e, n) => e >= day && k.q[n] != null);

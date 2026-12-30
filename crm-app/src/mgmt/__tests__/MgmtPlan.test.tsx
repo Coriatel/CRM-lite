@@ -16,19 +16,20 @@ import { MgmtPlanGoal, MgmtPlanKpis } from "../plan/MgmtPlanGoal";
 import { MgmtPlanDoc } from "../plan/MgmtPlanDoc";
 import { nextTarget, soon, type Kpi, type Plan } from "../plan/plan";
 
-const kpi = (over: Partial<Kpi> = {}): Kpi => ({ name: "לומדים", now: 0, at: "2026-12-30", q: [6, 10, 10, 12], how: "ספירה.", ...over });
+// Synthetic throughout: this repo is public, the real plan is not.
+const kpi = (over: Partial<Kpi> = {}): Kpi => ({ name: "מדד א", now: 7, at: "2027-01-10", q: [111, 222, 333, 444], how: "ספירה.", ...over });
 const plan = (): Plan => ({
-  title: "תוכנית בדיקה", answer: "שיעור קבוע עד יוני", lede: "הסבר", review_url: "https://example.org/a", north: "active", north_why: "כי כן", updated: "2026-12-30T10:00+02:00",
+  title: "תוכנית בדיקה", answer: "תשובה לדוגמה", lede: "הסבר", review_url: "https://example.org/a", north: "active", north_why: "כי כן", updated: "2027-01-10T10:00+02:00",
   q_ends: ["2027-03-31", "2027-06-30", "2027-09-30", "2027-12-31"], ladder_rule: "אחד אחרי השני",
-  ladder: [{ name: "מעגל", when: "15.2", for: "לומדים", what: "חמישה מפגשים", gate: "10 אישרו", kpi: "active" }],
-  decisions: [{ q: "לפתוח?", rec: "13", text: "כן" }], stop: ["עוצרים אם אין אנשים"],
-  goals: [{ id: "learners", name: "לומדים פעילים", why: "כאן מתחילים", kpis: ["active", "asked"], moves: [{ name: "אורח מתחיל", acts: [
+  ladder: [{ name: "שלב", when: "1.1", for: "מישהו", what: "משהו", gate: "תנאי", kpi: "active" }],
+  decisions: [{ q: "שאלה?", rec: "1", text: "כן" }], stop: ["תנאי עצירה"],
+  goals: [{ id: "learners", name: "יעד א", why: "סיבה", kpis: ["active", "asked"], moves: [{ name: "מהלך", acts: [
     { t: "פעולה שעבר זמנה", who: "סוכן", by: "2027-01-05", done: "קרה" },
     { t: "פעולה קרובה", who: "אלרון", by: "2027-01-20", done: "קרה", tag: "שליחה באישורך" },
     { t: "פעולה רחוקה", who: "סוכן", by: "2027-06-01", done: "קרה" },
     { t: "פעולה שבוצעה", who: "סוכן", by: "2027-01-01", done: "קרה", st: "done" },
   ] }] }],
-  kpis: { active: kpi({ auto: true }), asked: kpi({ name: "שאלות", now: null, q: [null, 3, 5, 8] }) },
+  kpis: { active: kpi({ auto: true }), asked: kpi({ name: "מדד ב", now: null, q: [null, 55, 66, 77] }) },
   docs: [{ id: "full", name: "הדוח", blocks: [
     { h: 1, r: [{ t: "כותרת הדוח" }] }, { p: [{ t: "חשוב", b: 1 }, { t: " ו־" }, { t: "קישור", href: "https://example.org" }, { t: "רע", href: "javascript:alert(1)" }] },
     { head: [[{ t: "שם" }], [{ t: "כמה" }]], rows: [[[{ t: "א" }], [{ t: "7" }]]] },
@@ -46,9 +47,9 @@ afterEach(() => { cleanup(); vi.useRealTimers(); api.fail = 0; });
 describe("Plan tab", () => {
   it("opens with the answer and the north number with its nearest target", async () => {
     at("/m/plan");
-    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("שיעור קבוע עד יוני");
-    const north = screen.getByRole("region", { name: "לומדים" });
-    expect(north.textContent).toContain("היעד הקרוב: 6 עד 31.3");
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("תשובה לדוגמה");
+    const north = screen.getByRole("region", { name: "מדד א" });
+    expect(north.textContent).toContain("היעד הקרוב: 111 עד 31.3");
   });
   it("shows only what is late or due soon, the late one says so, done ones are left out", async () => {
     at("/m/plan");
@@ -62,14 +63,24 @@ describe("Plan tab", () => {
     at("/m/plan/learners");
     const t = await screen.findByRole("table");
     expect(within(t).getByLabelText("עוד לא נמדד").textContent).toBe("–");
-    expect(t.textContent).toContain("נמדד לבד, לאחרונה ב־30.12");
+    expect(t.textContent).toContain("נמדד לבד, לאחרונה ב־10.1");
     expect(screen.getAllByText(/הצליח אם:/)).toHaveLength(4);
     expect(screen.getByText("בוצע")).toBeTruthy();
   });
   it("one screen holds all the measures", async () => {
     at("/m/plan/kpis");
     expect((await screen.findAllByRole("table")).length).toBe(1);
-    expect(screen.getByText("שאלות")).toBeTruthy();
+    expect(screen.getByText("מדד ב")).toBeTruthy();
+  });
+  it("a number whose source stopped answering says when it was measured", async () => {
+    at("/m/plan/kpis");
+    await screen.findByRole("table");
+    expect(screen.queryByText(/נמדד לאחרונה/)).toBeNull();
+    cleanup(); api.plan = { ...plan(), kpis: { ...plan().kpis, active: kpi({ auto: true, at: "2027-01-02" }) } };
+    at("/m/plan/kpis");
+    expect((await screen.findByText(/נמדד לאחרונה/)).textContent).toBe("נמדד לאחרונה ב־2.1.");
+    cleanup(); at("/m/plan");
+    expect((await screen.findByRole("list", { name: "היעדים" })).textContent).toContain("נמדד לאחרונה ב־2.1.");
   });
   it("a report is drawn as text; only web links become links", async () => {
     at("/m/plan/doc/full");
@@ -86,7 +97,7 @@ describe("Plan tab", () => {
   });
   it("the next target skips quarters without one, and ends with the year", () => {
     const p = plan();
-    expect(nextTarget(p.kpis.asked, p.q_ends, "2027-01-10")).toEqual({ v: 3, by: "2027-06-30" });
+    expect(nextTarget(p.kpis.asked, p.q_ends, "2027-01-10")).toEqual({ v: 55, by: "2027-06-30" });
     expect(nextTarget(p.kpis.active, p.q_ends, "2028-01-01")).toBeNull();
     expect(soon(p, "2027-05-20").map((a) => a.t)).toEqual(["פעולה שעבר זמנה", "פעולה קרובה", "פעולה רחוקה"]);
   });
