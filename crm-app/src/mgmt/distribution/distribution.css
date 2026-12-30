@@ -1,0 +1,33 @@
+/* "הפצה" (owner only). Flat: rows, hairlines and one plain bar; the only colour says where guests stop. */
+.mg-panel.di-rows { overflow: clip; }
+.di-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 16px; padding: 12px 16px; border-block-start: 1px solid var(--line); }
+.di-row:first-child { border-block-start: 0; }
+.di-t { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.di-n, .di-none { justify-self: end; }
+.di-n { font-size: 28px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.di-s { grid-column: 1; display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 14px; color: var(--ink-soft); }
+.di-u { justify-self: end; font-size: 13px; color: var(--ink-soft); }
+.di-none, .di-unk { font-size: 14px; color: var(--ink-soft); }
+.di-bar { grid-column: 1 / -1; block-size: 10px; margin-block-start: 6px; background: var(--paper-deep); }
+.di-bar > i { display: block; block-size: 100%; background: var(--blue-deep); }
+.di-stop { background: #fdeee6; }
+.di-stop .di-n, .di-stop .di-s > b { color: var(--copper-text); }
+.mg .di-lede { font-size: 14px; }
+
+.di-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-block-start: 4px; }
+.di-cell { display: grid; align-content: start; font-size: 13px; color: var(--ink-soft); }
+.di-cell b { font-size: 20px; line-height: 1.3; color: var(--ink); font-variant-numeric: tabular-nums; }
+.di-cell .di-unk { line-height: 26px; }
+.di-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.di-links a { display: inline-flex; align-items: center; min-block-size: 40px; font-size: 14px; font-weight: 600; }
+details.di-old { margin-block-start: 18px; padding-inline: 16px; }
+.di-next { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.di-next b { white-space: nowrap; color: var(--blue-deep); }
+.di-plan { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+
+table.di-table { inline-size: 100%; border-collapse: separate; border-spacing: 0; padding: 0; font-variant-numeric: tabular-nums; }
+.di-table th, .di-table td { padding: 12px 6px; text-align: center; border-block-start: 1px solid var(--line); }
+.di-table thead th { font-size: 13px; color: var(--ink-soft); border-block-start: 0; }
+.di-table th:first-child { text-align: start; padding-inline-start: 16px; font-weight: 600; }
+.di-table td b { font-size: 18px; }
+.di-table .di-sum > * { border-block-start: 2px solid var(--blue-deep); }

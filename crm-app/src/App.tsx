@@ -157,6 +157,12 @@ const MgmtPlanKpis = lazy(() =>
 const MgmtPlanDoc = lazy(() =>
   import("./mgmt/plan/MgmtPlanDoc").then((m) => ({ default: m.MgmtPlanDoc })),
 );
+const MgmtDistribution = lazy(() =>
+  import("./mgmt/distribution/MgmtDistribution").then((m) => ({ default: m.MgmtDistribution })),
+);
+const MgmtDistributionView = lazy(() =>
+  import("./mgmt/distribution/MgmtDistributionView").then((m) => ({ default: m.MgmtDistributionView })),
+);
 const MgmtContactsPage = lazy(() =>
   import("./mgmt/MgmtContactsPage").then((m) => ({
     default: m.MgmtContactsPage,
@@ -320,6 +326,8 @@ function AppContent() {
           <Route path="people/:id" element={<MgmtPersonPage />} />
           <Route path="donors" element={<MgmtDonorsPage />} />
           <Route path="tasks" element={<MgmtTasksPage />} />
+          <Route path="distribution" element={<MgmtDistribution />} />
+          <Route path="distribution/:view" element={<MgmtDistributionView />} />
           <Route path="plan" element={<MgmtPlanPage />} />
           <Route path="plan/kpis" element={<MgmtPlanKpis />} />
           <Route path="plan/doc/:id" element={<MgmtPlanDoc />} />

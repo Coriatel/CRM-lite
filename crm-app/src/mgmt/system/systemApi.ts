@@ -1,8 +1,8 @@
 import { getAuthToken } from "../../services/directus";
 
-// The System and Plan tabs read only from the owner-only system-panel-api (CRM-lite ops/system-panel).
+// The System, Plan and Distribution tabs read only from the owner-only system-panel-api (CRM-lite ops/system-panel).
 // The server checks the session and answers the owner alone; nothing here is a security gate.
-export type SystemKind = "map" | "permissions" | "security" | "storage" | "plan";
+export type SystemKind = "map" | "permissions" | "security" | "storage" | "plan" | "distribution";
 
 export interface SystemNode {
   id: string;
