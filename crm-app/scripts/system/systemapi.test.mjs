@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { createHandler, FILES, STORAGE, PLAN } from "./systemapi.mjs";
+import { createHandler, FILES, STORAGE, PLAN, DISTRIBUTION } from "./systemapi.mjs";
 
 // Synthetic throughout: a fake Directus and a tiny fake snapshot.
 const OWNER = "owner@example.test";
@@ -32,6 +32,8 @@ beforeAll(async () => {
   writeFileSync(join(dir, STORAGE), JSON.stringify({ which: "storage", disks: [], _walks: { root: ["cache"] } }));
   mkdirSync(join(dir, "plan"));
   writeFileSync(join(dir, PLAN), JSON.stringify({ which: "plan" }));
+  mkdirSync(join(dir, "distribution"));
+  writeFileSync(join(dir, DISTRIBUTION), JSON.stringify({ which: "distribution" }));
   writeFileSync(join(dir, "current", "published_at"), "2026-11-26T12:00:00Z\n");
   calls = [];
   server = createServer(createHandler({ dataDir: dir, directusUrl: "http://directus.test", ownerEmails: [OWNER], fetchImpl: fakeDirectus(calls) }));
@@ -42,7 +44,7 @@ afterAll(() => { server.close(); rmSync(dir, { recursive: true, force: true }); 
 
 describe("system-panel-api", () => {
   it("401 without a token, and the files are never sent", async () => {
-    for (const p of ["/api/system/ok", "/api/system/map", "/api/system/security", "/api/system/storage", "/api/system/plan", "/api/system/nope"]) {
+    for (const p of ["/api/system/ok", "/api/system/map", "/api/system/security", "/api/system/storage", "/api/system/plan", "/api/system/distribution", "/api/system/nope"]) {
       const r = await get(p);
       expect(r.status).toBe(401);
       expect(r.buf.toString()).not.toContain("which");
@@ -52,7 +54,7 @@ describe("system-panel-api", () => {
     expect((await get("/api/system/map", { token: "expired-token" })).status).toBe(401);
   });
   it("403 for a logged-in user who is not the owner", async () => {
-    for (const p of ["/api/system/ok", "/api/system/map", "/api/system/permissions", "/api/system/security", "/api/system/storage", "/api/system/plan"]) {
+    for (const p of ["/api/system/ok", "/api/system/map", "/api/system/permissions", "/api/system/security", "/api/system/storage", "/api/system/plan", "/api/system/distribution"]) {
       const r = await get(p, { token: "other-token" });
       expect(r.status).toBe(403);
       expect(r.buf.toString()).not.toContain("which");
@@ -76,6 +78,11 @@ describe("system-panel-api", () => {
     expect(r.status).toBe(200);
     expect(r.json()).toEqual({ which: "plan" });
     expect((await get("/api/system/plan", { token: "owner-token", method: "POST" })).status).toBe(405);
+  });  it("distribution: the owner alone gets it, and only by GET", async () => {
+    const r = await get("/api/system/distribution", { token: "owner-token" });
+    expect(r.status).toBe(200);
+    expect(r.json()).toEqual({ which: "distribution" });
+    expect((await get("/api/system/distribution", { token: "owner-token", method: "POST" })).status).toBe(405);
   });
   it("ok answers with the publish time", async () => {
     const r = await get("/api/system/ok", { token: "owner-token" });
