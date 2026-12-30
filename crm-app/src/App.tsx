@@ -145,6 +145,18 @@ const MgmtSystemAtlas = lazy(() =>
 const MgmtSystemStorage = lazy(() =>
   import("./mgmt/system/MgmtSystemStorage").then((m) => ({ default: m.MgmtSystemStorage })),
 );
+const MgmtPlanPage = lazy(() =>
+  import("./mgmt/plan/MgmtPlanPage").then((m) => ({ default: m.MgmtPlanPage })),
+);
+const MgmtPlanGoal = lazy(() =>
+  import("./mgmt/plan/MgmtPlanGoal").then((m) => ({ default: m.MgmtPlanGoal })),
+);
+const MgmtPlanKpis = lazy(() =>
+  import("./mgmt/plan/MgmtPlanGoal").then((m) => ({ default: m.MgmtPlanKpis })),
+);
+const MgmtPlanDoc = lazy(() =>
+  import("./mgmt/plan/MgmtPlanDoc").then((m) => ({ default: m.MgmtPlanDoc })),
+);
 const MgmtContactsPage = lazy(() =>
   import("./mgmt/MgmtContactsPage").then((m) => ({
     default: m.MgmtContactsPage,
@@ -308,6 +320,10 @@ function AppContent() {
           <Route path="people/:id" element={<MgmtPersonPage />} />
           <Route path="donors" element={<MgmtDonorsPage />} />
           <Route path="tasks" element={<MgmtTasksPage />} />
+          <Route path="plan" element={<MgmtPlanPage />} />
+          <Route path="plan/kpis" element={<MgmtPlanKpis />} />
+          <Route path="plan/doc/:id" element={<MgmtPlanDoc />} />
+          <Route path="plan/:goal" element={<MgmtPlanGoal />} />
           <Route path="system" element={<MgmtSystemPage />} />
           <Route path="system/all" element={<MgmtSystemAll />} />
           <Route path="system/map" element={<MgmtSystemMap />} />

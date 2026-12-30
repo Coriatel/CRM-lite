@@ -1,8 +1,9 @@
-// system-panel-api: the read-only, owner-only source of the nihul "מערכת" tab.
+// system-panel-api: the read-only, owner-only source of the nihul "מערכת" and "תוכנית" tabs.
 //
-// GET /api/system/ok | map | permissions | security | storage  — nothing else, no writes.
+// GET /api/system/ok | map | permissions | security | storage | plan  — nothing else, no writes.
 // The files come from the published snapshot (scripts/system-map/publish_snapshot.sh in ops-vault).
 // storage is the exception: disk-map (ops/system-panel) measures it every 15 minutes, outside the snapshot.
+// plan is the 2027 plan with its measured numbers; its own builder writes it once a day, also outside the snapshot.
 // They list ports, findings and permission gaps, so every route answers the owner alone:
 // 401 without a valid Directus session, 403 for anyone else (server-side; the tab hiding is cosmetic).
 import { createHash } from "node:crypto";
@@ -12,6 +13,7 @@ import { gzipSync } from "node:zlib";
 
 export const FILES = { map: "SYSTEM_MAP.json", permissions: "permissions_map.json", security: "security_map.json" };
 export const STORAGE = "storage/storage.json";
+export const PLAN = "plan/plan.json";
 const KEEP_MS = 60_000;        // how long a "this token is / is not the owner" answer is reused
 const PER_MIN = 120;           // requests per token per minute
 
@@ -58,7 +60,7 @@ export function createHandler({ dataDir, directusUrl, ownerEmails, fetchImpl = f
       if (which === "storage") {
         const { _walks, ...doc } = JSON.parse(await readFile(join(dataDir, STORAGE), "utf8"));   // _walks: the scanner's own cache
         raw = Buffer.from(JSON.stringify(doc));
-      } else raw = await readFile(join(dataDir, "current", FILES[which]));
+      } else raw = await readFile(which === "plan" ? join(dataDir, PLAN) : join(dataDir, "current", FILES[which]));
     } catch { throw new HttpError(503, "snapshot not available"); }
     const etag = `"${sha(raw).slice(0, 32)}"`;
     const gz = /\bgzip\b/.test(accept || "");
@@ -84,7 +86,7 @@ export function createHandler({ dataDir, directusUrl, ownerEmails, fetchImpl = f
         try { at = (await readFile(join(dataDir, "current", "published_at"), "utf8")).trim(); } catch { /* no snapshot yet */ }
         return send(200, { ok: true, published_at: at });
       }
-      const which = /^\/api\/system\/(map|permissions|security|storage)$/.exec(path)?.[1];
+      const which = /^\/api\/system\/(map|permissions|security|storage|plan)$/.exec(path)?.[1];
       if (!which) throw new HttpError(404, "not found");
       const b = await body(which, req.headers?.["accept-encoding"]);
       if (req.headers?.["if-none-match"] === b.etag) return send(304, null, { ETag: b.etag });

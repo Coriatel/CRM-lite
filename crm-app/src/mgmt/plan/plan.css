@@ -1,0 +1,55 @@
+/* "תוכנית 2027" (owner only). Flat: rows and hairlines like the System tab; the one loud thing is the north number. */
+.mg .pl-kicker { font-size: 14px; font-weight: 600; color: var(--copper-text); }
+.mg .pl-lede { margin-block-start: 6px; max-inline-size: 60ch; }
+.mg .pl-why { margin-block-start: 6px; font-size: 16px; max-inline-size: 60ch; }
+.mg-panel.pl-north, .mg-panel.pl-pad { padding: 14px 16px; }
+.mg-panel.pl-pad { padding-block: 2px; }
+.pl-north { display: grid; gap: 4px; }
+.mg .pl-nname { font-weight: 600; }
+.pl-nrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
+.pl-big { font-size: 52px; line-height: 1; font-weight: 700; color: var(--blue-deep); font-variant-numeric: tabular-nums; }
+.pl-ngoal { font-size: 17px; }
+.pl-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 14px; }
+.pl-by { font-weight: 600; color: var(--blue-deep); }
+.pl-late { font-weight: 700; color: var(--sy-care-t); }
+.pl-gate { color: var(--ink); font-weight: 600; }
+.pl-to { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 15px; }
+.pl-from { min-inline-size: 5.5rem; }
+.pl-all .sy-t { color: var(--blue-deep); }
+a.pl-all { min-block-size: 40px; align-content: center; }
+.mg-btn.pl-cta { margin-block: 6px 14px; }
+.mg .pl-foot { padding-block: 10px 12px; border-block-start: 1px solid var(--line); }
+.mg .pl-none { padding-block: 14px; }
+details.pl-fold { margin: 0; border-block-start: 1px solid var(--line); }
+.pl-col { max-inline-size: 46rem; }
+
+table.pl-kpi { inline-size: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; padding: 0; font-variant-numeric: tabular-nums; }
+.pl-kpi th, .pl-kpi td { text-align: center; padding: 6px 2px; }
+.pl-kpi thead th { font-size: 13px; font-weight: 600; color: var(--ink-soft); padding-block: 10px 8px; }
+.pl-kpi .pl-kn th { text-align: start; font-weight: 600; padding: 10px 16px 0; border-block-start: 1px solid var(--line); }
+.pl-kpi .pl-kv td { font-size: 17px; padding-block: 4px 10px; }
+.pl-kpi .pl-now { font-weight: 700; color: var(--blue-deep); }
+.pl-kpi .pl-kh td { text-align: start; font-size: 13px; color: var(--ink-soft); padding: 0 16px 12px; text-wrap: pretty; }
+
+.mg-panel.pl-doc { padding: 16px; max-inline-size: 52rem; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.pl-doc > * + * { margin-block-start: 12px; }
+.mg .pl-doc p, .mg .pl-doc ul, .mg .pl-doc ol { margin-block-start: 12px; }
+.mg .pl-doc h1 { font-size: 24px; line-height: 1.25; }
+.mg .pl-doc h2 { font-size: 20px; line-height: 1.3; margin-block-start: 32px; }
+.mg .pl-doc h3 { font-size: 17px; margin-block-start: 22px; }
+.mg .pl-doc ul { list-style: disc; padding-inline-start: 20px; }
+.mg .pl-doc ol { list-style: decimal; padding-inline-start: 24px; }
+.pl-doc li + li { margin-block-start: 6px; }
+.mg .pl-doc blockquote { margin-inline: 0; padding-inline-start: 14px; border-inline-start: 3px solid var(--blue-deep); }
+.pl-doc table { inline-size: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+.pl-doc th, .pl-doc td { text-align: start; vertical-align: top; padding: 8px 6px; border-block-end: 1px solid var(--line); }
+.pl-doc th { font-size: 13px; color: var(--ink-soft); }
+@media (max-width: 40rem) {
+  .pl-doc thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pl-doc table, .pl-doc tbody, .pl-doc tr, .pl-doc td { display: block; }
+  .pl-doc tr { padding-block: 10px; border-block-end: 1px solid var(--line); }
+  .pl-doc td { border: 0; padding: 2px 0; }
+  .pl-doc td:first-child { font-weight: 600; }
+  .pl-doc td[data-h]:not([data-h=""])::before { content: attr(data-h) ": "; color: var(--ink-soft); font-size: 14px; }
+  .pl-doc td:has(> span:empty) { display: none; }
+}
