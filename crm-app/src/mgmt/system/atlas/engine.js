@@ -702,15 +702,29 @@ function stepsHtml(id) {
     <p class="foot">כל שלב מראה: מה התוצאה בריצה האחרונה, אם הוא פעיל בהגדרה, ומתי נבדק. שלב שלא נבחר בענף אינו תקלה.</p></div>`;
 }
 
+// ---------- creation processes (music, restoration, story): a hand-kept list, not map components, so not in CAPS ----------
+// The bundle is public: tool and file names only, never a directory or a host. Full commands live in the processes index.
+const CREATE = [
+  ["ניגון מהספר להקלטה", "nigun.py: score, record, pick, final", "תוצרי ההקלטה ותור העומס", "run.log", "30.12"],
+  ["תווים לדיגיטלי", "notate.sh", "gate.py ו־PIPELINE.json", "runs.jsonl", "29.12"],
+  ["עיבוד מוזיקה והתאמה לסרט", "prod.py ואז run.sh", "אין פקודת מצב", "run.log, night.log", "29.12"],
+  ["שיקום הקלטה בעייתית", "voice-repair", "ok או BAD עם סיבה בסוף הריצה", "OUT.log", "27.12"],
+  ["שיקום תמונה מצולמת", "improve_face.py", "התקדמות לפי מקטע; improved.mp4 בסוף", "קובץ לוג לכל מקטע", "30.12"],
+  ["סרט מאויר או מונפש", "אין פקודה אחת, סקריפטים לכל סרט", "מסמך ההעברה של ההפצה", "run.log", "29.12"],
+  ["תור כרטיס גרפי לשיקום ולמוזיקה", "gpuq.py (בפיילוט, לא מותקן)", "gpuq.py status", "log.jsonl", "30.12"],
+];
+
 // ---------- processes page (his "תהליכים" tab): capabilities, sample workflows, all automations ----------
 function procHtml() {
   const capRow = ([cid, c]) => `<li><div class="row nob"><span class="a">${esc(c.title)}</span>${stHtml(capSt(c))}<span class="b">${esc(c.desc)} <span class="num">· ${c.fields.length} רכיבים</span></span></div>
     <div class="btns pad"><button class="btn pri" data-steps="cap:${cid}">מההתחלה עד הסוף</button><button class="btn" data-capmap="${cid}">הצג את היכולת במפה</button></div></li>`;
   const wfRow = (id) => { const n = N[id]; return `<li><div class="row nob"><span class="a">${esc(label(n, 60))}</span>${stHtml(stOf(n))}<span class="b">${esc(KIND[n.kind])} · ${esc(G[n.group].name_he)} · <bdi class="ltr">${esc(n.name)}</bdi></span></div>
     <div class="btns pad"><button class="btn pri" data-steps="${esc(id)}">השלבים · דוגמה</button><button class="btn" data-chain="${esc(id)}">הרצף במפה</button><button class="btn" data-links="${esc(id)}">בקשרים</button>${isWindmill(id) ? `<a class="btn" href="${WINDMILL}" target="_blank" rel="noopener noreferrer">פתח ב־Windmill</a>` : ""}</div></li>`; };
+  const createRow = ([name, run, state, logs, ver]) => `<li><div class="row nob"><span class="a">${name}</span>${stHtml(["אין מצב חי", "unk"])}<span class="b">הפעלה: <bdi>${run}</bdi><br>מצב: <bdi>${state}</bdi><br>לוג: <bdi>${logs}</bdi> · <span class="num">גרסה ${ver}</span></span></div></li>`;
   const auto = D.nodes.filter((n) => inLens(n, "auto")), bad = auto.filter((n) => PROBLEM.has(n.state)).length;
   return `<div class="wk"><h2>תהליכים ואוטומציות</h2><p class="lead">יכולת היא רצף של רכיבים שעובדים יחד. מכאן רואים אותה מההתחלה עד הסוף, ועוברים למפה.</p></div>
     <h2 class="sec">יכולות <span class="n">נבחרו ידנית לדוגמה</span></h2><ul class="panel rows">${Object.entries(CAPS).map(capRow).join("")}</ul>
+    <h2 class="sec">תהליכי יצירה <span class="n">רשימה ידנית מ־30.12, בלי מצב חי</span></h2><ul class="panel rows">${CREATE.map(createRow).join("")}</ul>
     <h2 class="sec">אוטומציות עם שלבים <span class="n">דוגמה, השלבים עוד לא אמיתיים</span></h2><ul class="panel rows">${Object.keys(SAMPLE).map(wfRow).join("")}</ul>
     <h2 class="sec">כל האוטומציות <span class="n num">${auto.length} · ${bad} בבעיה</span></h2>
     <div class="wk"><button class="btn pri" data-lens-table="auto">לטבלת האוטומציות</button></div>`;

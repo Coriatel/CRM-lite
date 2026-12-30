@@ -126,6 +126,17 @@ describe("System atlas (beside the existing System screens)", () => {
     expect(document.querySelector("#vx")?.textContent).toContain("דוגמה");
   });
 
+  it("creation processes are listed as hand-kept, with no live state claimed", async () => {
+    api.map = map();
+    page();
+    await waitFor(() => expect(atlas()).toBeTruthy());
+    atlas().go({ V: "W" });
+    const text = document.querySelector("#vx")?.textContent;
+    expect(text).toContain("תהליכי יצירה");
+    expect(text).toContain("שיקום תמונה מצולמת");
+    expect(text).toContain("אין מצב חי");
+  });
+
   it("exit returns to the System home; the API failure is worded like the other System screens", async () => {
     api.map = map();
     page();
