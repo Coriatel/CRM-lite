@@ -6,4 +6,4 @@
 5-6. Existing pattern of the screen, no new component.
 7. RTL list, top to bottom; file names isolated with bdi.
 8. No new type sizes.
-Not checked: rendered screenshot (required before deploy).
+Checked: phone and desktop render; mixed Hebrew and Latin order fixed after the first render.

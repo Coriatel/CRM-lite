@@ -720,7 +720,9 @@ function procHtml() {
     <div class="btns pad"><button class="btn pri" data-steps="cap:${cid}">מההתחלה עד הסוף</button><button class="btn" data-capmap="${cid}">הצג את היכולת במפה</button></div></li>`;
   const wfRow = (id) => { const n = N[id]; return `<li><div class="row nob"><span class="a">${esc(label(n, 60))}</span>${stHtml(stOf(n))}<span class="b">${esc(KIND[n.kind])} · ${esc(G[n.group].name_he)} · <bdi class="ltr">${esc(n.name)}</bdi></span></div>
     <div class="btns pad"><button class="btn pri" data-steps="${esc(id)}">השלבים · דוגמה</button><button class="btn" data-chain="${esc(id)}">הרצף במפה</button><button class="btn" data-links="${esc(id)}">בקשרים</button>${isWindmill(id) ? `<a class="btn" href="${WINDMILL}" target="_blank" rel="noopener noreferrer">פתח ב־Windmill</a>` : ""}</div></li>`; };
-  const createRow = ([name, run, state, logs, ver]) => `<li><div class="row nob"><span class="a">${name}</span>${stHtml(["אין מצב חי", "unk"])}<span class="b">הפעלה: <bdi>${run}</bdi><br>מצב: <bdi>${state}</bdi><br>לוג: <bdi>${logs}</bdi> · <span class="num">גרסה ${ver}</span></span></div></li>`;
+  // isolate each Latin run on its own: isolating the whole value flips the Hebrew word order
+  const ltr = (v) => v.replace(/[A-Za-z][A-Za-z0-9_.:, -]*[A-Za-z0-9]/g, '<bdi dir="ltr">$&</bdi>');
+  const createRow = ([name, run, state, logs, ver]) => `<li><div class="row nob"><span class="a">${name}</span>${stHtml(["אין מצב חי", "unk"])}<span class="b">הפעלה: ${ltr(run)}<br>מצב: ${ltr(state)}<br>לוג: ${ltr(logs)} · <span class="num">גרסה ${ver}</span></span></div></li>`;
   const auto = D.nodes.filter((n) => inLens(n, "auto")), bad = auto.filter((n) => PROBLEM.has(n.state)).length;
   return `<div class="wk"><h2>תהליכים ואוטומציות</h2><p class="lead">יכולת היא רצף של רכיבים שעובדים יחד. מכאן רואים אותה מההתחלה עד הסוף, ועוברים למפה.</p></div>
     <h2 class="sec">יכולות <span class="n">נבחרו ידנית לדוגמה</span></h2><ul class="panel rows">${Object.entries(CAPS).map(capRow).join("")}</ul>
